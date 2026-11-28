@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -42,7 +42,7 @@ jobs:
       # while setup-ruby installs Bundler, so it runs without them.
       - env:
           RUBYOPT: ""
-        uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: Gemfile.lock
           bundler-cache: false
@@ -81,7 +81,7 @@ jobs:
       # steps can be run again after a failure: a version that RubyGems already has is not pushed a second time
       # (RubyGems refuses that), and an existing GitHub release only gets the gem attached again.
       # Pinned to the release commit (credential-handling step; never track a mutable ref here).
-      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
 
       # When an earlier attempt already pushed this version, the gem that RubyGems serves replaces the one built
       # by this attempt: the GitHub release must carry the very file that was published, and a gem that is built
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             api.github.com:443
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       # No dependency cache in the release pipeline: a poisoned cache must never reach a published gem. RubyGems
       # and Bundler are the same, fixed ones as in the publishing job (see there).
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: Gemfile.lock
           bundler-cache: false
@@ -153,7 +153,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -182,7 +182,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443

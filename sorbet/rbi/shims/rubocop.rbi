@@ -47,15 +47,17 @@ class RuboCop::Cop::Base
   sig { returns(T::Hash[String, Object]) }
   def cop_config; end
 
+  # The options are +message:+ (a String) and +severity:+ (a Symbol). They are declared together because
+  # rubocop-md, a development dependency, wraps the method in one that takes +**options+, and that is the
+  # definition Tapioca finds.
   sig do
     params(
       node_or_range: T.any(Parser::Source::Comment, Parser::Source::Range, RuboCop::AST::Node),
-      message: T.nilable(String),
-      severity: T.nilable(Symbol),
+      options: T.nilable(T.any(String, Symbol)),
       block: T.nilable(T.proc.params(corrector: RuboCop::Cop::Corrector).void)
     ).void
   end
-  def add_offense(node_or_range, message: nil, severity: nil, &block); end
+  def add_offense(node_or_range, **options, &block); end
 end
 
 class RuboCop::Cop::Corrector < ::Parser::Source::TreeRewriter

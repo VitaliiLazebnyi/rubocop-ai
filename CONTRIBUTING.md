@@ -77,7 +77,7 @@ an unrelated change:
   allowance that is no longer needed. A failed strict run is the reminder to update; nothing else is blocked by it.
 
 Mutant requires the `parser` gem, which only has a grammar for Ruby 3.3: on newer Rubies it prints warnings. Run
-`script/check mutant` on Ruby 3.3.13, as CI does; the hold and its exact upstream reason are recorded in
+`script/check mutant` on Ruby 3.3.14, as CI does; the hold and its exact upstream reason are recorded in
 `script/outdated_holds.yml`, and `rake outdated` fails once a newer mutant or parser release makes it worth
 re-checking. While iterating, run one subject at a time, e.g. `bundle exec mutant run 'RuboCop::Cop::AI::AdverbSpam*'`.
 

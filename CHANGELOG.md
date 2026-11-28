@@ -78,3 +78,8 @@ No change to the code of the gem (only its version number).
 
 - The `AI/AdverbSpam` cop, which reports comments with two or more words ending in "ly" in a row and removes them
   when autocorrecting.
+
+[Unreleased]: https://github.com/VitaliiLazebnyi/rubocop-ai/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/VitaliiLazebnyi/rubocop-ai/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/VitaliiLazebnyi/rubocop-ai/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/VitaliiLazebnyi/rubocop-ai/releases/tag/v0.1.0

@@ -101,5 +101,5 @@ version is:
 ```bash
 bundle install
 bundle exec rake          # specs, RuboCop, suppression scan, Sorbet, YARD, Reek, Flay, bundler-audit
-bundle exec rake mutant   # mutation testing (run it on Ruby 3.3.13, see CONTRIBUTING.md)
+bundle exec rake mutant   # mutation testing (run it on Ruby 3.3.14, see CONTRIBUTING.md)
 ```

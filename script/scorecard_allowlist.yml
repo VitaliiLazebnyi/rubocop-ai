@@ -87,6 +87,12 @@ gems:
       gems require it: rubocop.
     reviewed_on: 2026-11-29
     reviewed_score: null
+  kramdown-parser-gfm:
+    reason: >-
+      Scorecard has no result for github.com/kramdown/parser-gfm (checked on 2026-11-29). In the bundle only because
+      other gems require it: rubocop-md.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
   language_server-protocol:
     reason: >-
       Scorecard has no result for github.com/mtsmfm/language_server-protocol-ruby (checked on 2026-11-29). In the
@@ -186,7 +192,7 @@ gems:
     reviewed_score: null
   ruby-progressbar:
     reason: >-
-      A hard runtime dependency of RuboCop (rubocop 1.92: ruby-progressbar ~> 1.7), which renders RuboCop's progress
+      A hard runtime dependency of RuboCop (rubocop 1.93: ruby-progressbar ~> 1.7), which renders RuboCop's progress
       output. RuboCop, which this gem extends, cannot be installed without it.
     reviewed_on: 2026-11-07
     reviewed_score: 2.8

@@ -27,6 +27,7 @@ default rule set.
   - `rubocop-performance`
   - `rubocop-thread_safety` (imperative for async/threaded workloads)
   - `rubocop-rake`, `rubocop-rspec`, `rubocop-md` (Markdown linting).
+
 - **Custom Local Cops**: The configuration allows for custom, domain-specific AI cops defined in the project:
 
   ```yaml
