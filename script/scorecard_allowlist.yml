@@ -1,10 +1,16 @@
 ---
 # Dependencies whose OpenSSF Scorecard (https://scorecard.dev) is below the threshold of script/scorecard.rb, or
-# which have no Scorecard at all, but which this project cannot drop or replace. Each entry names the score it was
-# reviewed at (`reviewed_score: null` when the dependency names no GitHub repository or Scorecard has not scored its
-# repository) and why the dependency stays. `rake scorecard` fails for any other dependency that scores low or is
-# not scored, for an entry whose dependency now scores at or above the threshold, for an entry reviewed without a
-# score whose dependency now scores below the threshold, and for an entry the bundle no longer contains.
+# which have no Scorecard at all, but which this project cannot drop or replace. Each entry records what was
+# reviewed (`reviewed_score`) and why the dependency stays:
+# - `reviewed_score: null`: the dependency names no GitHub repository, or Scorecard had no result for it. The entry
+#   stands while there is no result; a score below the threshold fails `rake scorecard`, to be reviewed.
+# - a `reviewed_score` below the threshold: the low score was reviewed. The entry stands at any low score, and
+#   while the API has no result.
+# - a `reviewed_score` at or above the threshold: the dependency passes, but the Scorecard API does not always
+#   give its result. The entry stands in for the score when the API has no result, and is never stale.
+# An entry that is not needed now (the dependency scores at or above the threshold) is reported by every run and
+# fails the strict one (UPSTREAM_STRICT=true, the weekly Security workflow), as does, in every run, an entry the
+# bundle no longer contains. `rake scorecard` fails for any other dependency that scores low or is not scored.
 actions:
   github/codeql-action:
     reason: >-
@@ -222,10 +228,11 @@ gems:
     reviewed_score: null
   unicode-display_width:
     reason: >-
-      Scorecard has no result for github.com/janlelis/unicode-display_width (checked on 2026-11-29). In the bundle
-      only because other gems require it: rubocop.
+      The Scorecard API does not always give the result of github.com/janlelis/unicode-display_width: on 2026-11-29
+      it answered 5.7 to a CI run and "not found" to every other request of that day. The score passes, and this
+      entry stands in for it when the API has no result. In the bundle only because other gems require it: rubocop.
     reviewed_on: 2026-11-29
-    reviewed_score: null
+    reviewed_score: 5.7
   unicode-emoji:
     reason: >-
       Scorecard has no result for github.com/janlelis/unicode-emoji (checked on 2026-11-29). In the bundle only

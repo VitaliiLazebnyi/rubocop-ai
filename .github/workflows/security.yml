@@ -133,8 +133,12 @@ jobs:
           rubygems: latest
       - name: Check the Ruby version
         run: script/check_ruby.sh
-      # Every gem of Gemfile.lock and every action of the workflows, at or above Scorecard 3 unless allowed.
-      - run: script/check scorecard
+      # Every gem of Gemfile.lock and every action of the workflows, at or above Scorecard 3 unless allowed. An
+      # allowance that is no longer needed fails only the weekly and the manually started run (UPSTREAM_STRICT):
+      # no commit made it needless, so it must not fail a push or a pull request.
+      - env:
+          UPSTREAM_STRICT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: script/check scorecard
     timeout-minutes: 15
 
   warning-gate:
