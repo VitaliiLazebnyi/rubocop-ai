@@ -29,5 +29,5 @@ CI runs bundler-audit, dependency review, gitleaks, CodeQL, zizmor and the OpenS
 a network egress allow list (`step-security/harden-runner`). Every GitHub Action is pinned to a full commit SHA and
 every downloaded tool to its SHA-256; the release jobs run the RubyGems that ships with the pinned Ruby and the
 Bundler that `Gemfile.lock` names. Dependabot proposes updates after a one-week cooldown; the check for outdated
-dependencies runs on a schedule and does not block other changes, so no update has to be adopted before its
-cooldown has passed.
+dependencies honors the same cooldown on pushes and pull requests (a weekly run reports newer releases at once),
+so no update has to be adopted before its cooldown has passed, and nothing stays behind for longer.

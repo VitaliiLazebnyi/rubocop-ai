@@ -22,7 +22,10 @@ All notable changes to this project are documented in this file. The format foll
 ### Added
 
 - `AI/AdverbSpam` has two settings: `MinChainLength` (default `3`) and `AllowedWords` (words ending in "ly" that
-  never count; the default lists "only", "early", "daily", "weekly", "monthly", "likely" and similar ones).
+  never count; the default lists "only", "early", "daily", "weekly", "monthly", "likely" and similar ones). A
+  setting that cannot be used (`MinChainLength` must be an Integer from 1 to 1000, `AllowedWords` a list of words)
+  stops RuboCop with a configuration error that names it; a setting that is left empty counts as three adverbs
+  and as no allowed word.
 
 ### Changed
 
@@ -35,6 +38,8 @@ All notable changes to this project are documented in this file. The format foll
   adverb.
 - `AI/AdverbSpam` reports the adverb chain, not the whole comment, and one offense per chain; the correction removes
   only the chain (with the blanks and commas around it) and keeps closing punctuation.
+- `AI/AdverbSpam` does not check comments that a tool reads: magic comments (`# typed:`, `# frozen_string_literal:`,
+  `# encoding:`, ...), RuboCop directives, other `tool:word` directives and a shebang.
 - Ruby 3.3 or newer is required (Ruby 2.7 to 3.2 have reached their end of life upstream, and the
   development toolchain no longer installs on them).
 - RuboCop 1.56 or newer is required: it is the oldest release the suite passes against without a warning
@@ -44,7 +49,8 @@ All notable changes to this project are documented in this file. The format foll
   `Config#merge` and `ConfigLoader.default_configuration=`) instead of a private method call and an
   instance-variable write.
 - Releases are published only from a tag that matches `RuboCop::AI::VERSION`, and the gem is pushed to RubyGems
-  before the GitHub release is created.
+  before the GitHub release is created. The GitHub release is created with the gem attached, and always carries
+  the file that RubyGems serves.
 - The development toolchain and the CI actions are updated to their newest releases (runtime requirements are
   unchanged).
 

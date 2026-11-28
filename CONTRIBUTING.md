@@ -18,8 +18,7 @@ release or package manager (`pip install --require-hashes -r tools/requirements.
 
 ## Before opening a pull request
 
-Run every check. CI runs each of them through the same script, and every one fails the build (`outdated` runs in
-its own scheduled workflow, see below):
+Run every check. CI runs each of them through the same script, and every one fails the build:
 
 ```bash
 script/check                  # every check, in the order below
@@ -44,7 +43,7 @@ A check fails when its command fails, and when its output holds a single warning
 | `audit`        | bundler-audit: no dependency with a known vulnerability                                          |
 | `package`      | `gem build --strict`, then the gem installs into an empty `GEM_HOME` and loads without a warning |
 | `mutant`       | mutation testing: every mutation is killed (see `.mutant.yml`)                                   |
-| `outdated`     | gems, Ruby, actions and tools at their newest release, except `script/outdated_holds.yml`        |
+| `outdated`     | gems, Ruby, Python, actions and tools at their newest release (see below for the cooldown)       |
 | `scorecard`    | OpenSSF Scorecard of 3 or more for every gem and action, except `script/scorecard_allowlist.yml` |
 | `markdown`     | rumdl, every rule (`.rumdl.toml`)                                                                |
 | `yaml`         | `yamllint --strict`, every rule (`.yamllint.yaml`)                                               |
@@ -60,13 +59,22 @@ CI also runs dependency review (pull requests; any vulnerability, of any severit
 GitHub Actions, `security-extended` and `security-and-quality`) and the OpenSSF Scorecard. Every workflow ends with a
 "Warning gate" job (`script/warning_gate.sh`) that fails the run when the log of any of its jobs holds a warning.
 
-`outdated` compares the repository with what upstream has published at that moment, so its result changes without
-any commit here. It therefore runs weekly and on demand (`.github/workflows/outdated.yml`), not on pushes and pull
-requests: a new upstream release never fails an unrelated change. A failed run is the reminder to update. An update
-younger than the Dependabot cooldown (one week, `.github/dependabot.yml`) can wait for Dependabot's pull request.
+`outdated` and `scorecard` compare the repository with what upstream publishes at that moment, so their results
+can change without any commit here. Both are required checks of every pull request, so both are built not to fail
+an unrelated change:
 
-`scorecard` also fails for a dependency without any Scorecard (no GitHub repository, or one Scorecard has not
-scored): such a dependency needs an entry with `reviewed_score: null` in `script/scorecard_allowlist.yml`.
+- `outdated` honors the Dependabot cooldown (one week, `.github/dependabot.yml`): something is outdated only once a
+  release that it is behind has been public for that long, and a younger release is reported as `COOLDOWN` without
+  failing. It needs the release dates, which come from RubyGems, PyPI and the GitHub API (set `GH_TOKEN`, or the
+  anonymous rate limit of the API applies; `GH_TOKEN="$(gh auth token)" script/check outdated`).
+- `scorecard` fails for a dependency that scores below 3 or has no Scorecard (no GitHub repository, or one that
+  Scorecard has not scored), unless `script/scorecard_allowlist.yml` records it: `reviewed_score: null` for a
+  dependency without a Scorecard, the score for one that was reviewed at a low score. The Scorecard API does not
+  always return the result of a repository it has scored, so "no result" is asked again before it fails, and an
+  entry stands while there is no result. An entry that is no longer needed is reported, not failed.
+- The strict runs have no such tolerance (`UPSTREAM_STRICT=true`): `.github/workflows/outdated.yml`, weekly and on
+  demand, fails for every newer release from the day it is public, and the weekly Security workflow fails for an
+  allowance that is no longer needed. A failed strict run is the reminder to update; nothing else is blocked by it.
 
 Mutant requires the `parser` gem, which only has a grammar for Ruby 3.3: on newer Rubies it prints warnings. Run
 `script/check mutant` on Ruby 3.3.13, as CI does; the hold and its exact upstream reason are recorded in

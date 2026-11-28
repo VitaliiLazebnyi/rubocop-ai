@@ -48,6 +48,9 @@ Only the chain is reported. Ordinary prose is left alone:
   are the words of `AllowedWords` ("only", "early", "daily", "weekly", "monthly", "likely", ...): they never count
   towards a chain, so `# Only apply this when needed` and `# Runs daily, weekly, monthly` are fine.
 - A part of a hyphenated word ("user-friendly") is not an adverb.
+- Comments that a tool reads are not checked: magic comments (`# typed: true`, `# frozen_string_literal: true`,
+  `# encoding: utf-8`), RuboCop directives (`# rubocop:...`), other directives written as `tool:word`, and
+  a shebang.
 
 Autocorrection removes the chain, with the blanks and commas around it; a comment that held nothing but the chain
 becomes a single `#`. It deletes words, which can change what a comment says, so the correction is marked unsafe:
@@ -79,6 +82,11 @@ AI/AdverbSpam:
   # The correction deletes words: it runs with `rubocop -A` only.
   SafeAutoCorrect: false
 ```
+
+`MinChainLength` must be an Integer from 1 to 1000, and `AllowedWords` a list of words (`[]` allows none). Any other
+value stops RuboCop with an error that names the setting (`Error: AI/AdverbSpam: MinChainLength must be an Integer
+from 1 to 1000, not -1`), instead of switching the cop off without a word. A setting that is left empty
+(`MinChainLength:`) counts as not set: a chain is three adverbs, and no word is allowed.
 
 If you use `rubocop-md`, the prose of Markdown files is checked as comments too; exclude them (`Exclude: ["**/*.md"]`)
 if that is not what you want.
