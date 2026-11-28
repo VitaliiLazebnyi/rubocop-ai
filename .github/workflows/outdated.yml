@@ -1,8 +1,9 @@
 ---
-# The newest upstream releases change without any commit to this repository, so this check runs on a schedule and
-# on demand instead of on every push and pull request: a release published upstream must not fail a change that has
-# nothing to do with it. A failed run is the reminder to update; an update that is younger than the Dependabot
-# cooldown (.github/dependabot.yml) can wait for it, since nothing else is blocked meanwhile.
+# The newest upstream releases change without any commit to this repository. Pushes and pull requests run the same
+# check with the Dependabot cooldown (the `Outdated dependencies` job of ci.yml), so a release published upstream a
+# moment ago does not fail a change that has nothing to do with it. This run, weekly and on demand, has no cooldown
+# (UPSTREAM_STRICT): a failed run is the early reminder to update, a week before the cooldown ends and the check
+# fails everywhere.
 concurrency:
   cancel-in-progress: true
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -10,7 +11,7 @@ jobs:
   # Every gem, Ruby, action and tool at its newest release, except the documented holds
   # (script/outdated_holds.yml), which quote the upstream constraint that blocks each one.
   outdated:
-    name: Outdated dependencies
+    name: Outdated dependencies (no cooldown)
     permissions:
       contents: read
     runs-on: ubuntu-26.04
@@ -43,7 +44,10 @@ jobs:
           rubygems: latest
       - name: Check the Ruby version
         run: script/check_ruby.sh
-      - run: script/check outdated
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_STRICT: "true"
+        run: script/check outdated
     timeout-minutes: 15
 
   warning-gate:
