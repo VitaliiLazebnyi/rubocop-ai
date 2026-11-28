@@ -83,18 +83,27 @@ jobs:
       # Pinned to the release commit (credential-handling step; never track a mutable ref here).
       - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
 
+      # When an earlier attempt already pushed this version, the gem that RubyGems serves replaces the one built
+      # by this attempt: the GitHub release must carry the very file that was published, and a gem that is built
+      # again is not that file (its archive and its signature carry the time of the build).
       - name: Publish the gem to RubyGems (unless an earlier attempt already did)
         run: |
-          published="https://rubygems.org/api/v2/rubygems/rubocop-ai/versions/${VERSION}.json"
-          curl --fail --silent --output /dev/null "${published}" || gem push "rubocop-ai-${VERSION}.gem"
+          gem="rubocop-ai-${VERSION}.gem"
+          published="https://rubygems.org/downloads/${gem}"
+          curl --fail --silent --location --output published.gem "${published}" || exec gem push "${gem}"
+          mv published.gem "${gem}"
 
+      # A new release is created with the gem, so it is never public without it; an existing one (an earlier
+      # attempt created it) gets the gem attached again.
       - env:
           GH_TOKEN: ${{ github.token }}
-        name: Create the GitHub release (unless it exists) and attach the gem
+        name: Create the GitHub release with the gem (or attach the gem to the existing release)
         run: |
           tag="${GITHUB_REF_NAME}"
-          gh release view "${tag}" > /dev/null 2>&1 || gh release create "${tag}" --generate-notes --title "${tag}"
-          gh release upload "${tag}" "rubocop-ai-${VERSION}.gem" --clobber
+          gem="rubocop-ai-${VERSION}.gem"
+          create=(gh release create "${tag}" "${gem}" --generate-notes --title "${tag}")
+          gh release view "${tag}" > /dev/null 2>&1 || exec "${create[@]}"
+          gh release upload "${tag}" "${gem}" --clobber
     timeout-minutes: 15
 
   # Gate the release on the verification suite, so that a broken tagged commit can never ship.
