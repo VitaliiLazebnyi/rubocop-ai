@@ -18,7 +18,8 @@ release or package manager (`pip install --require-hashes -r tools/requirements.
 
 ## Before opening a pull request
 
-Run every check. CI runs each of them through the same script, and every one fails the build:
+Run every check. CI runs each of them through the same script, and every one fails the build (`outdated` runs in
+its own scheduled workflow, see below):
 
 ```bash
 script/check                  # every check, in the order below
@@ -59,6 +60,14 @@ CI also runs dependency review (pull requests; any vulnerability, of any severit
 GitHub Actions, `security-extended` and `security-and-quality`) and the OpenSSF Scorecard. Every workflow ends with a
 "Warning gate" job (`script/warning_gate.sh`) that fails the run when the log of any of its jobs holds a warning.
 
+`outdated` compares the repository with what upstream has published at that moment, so its result changes without
+any commit here. It therefore runs weekly and on demand (`.github/workflows/outdated.yml`), not on pushes and pull
+requests: a new upstream release never fails an unrelated change. A failed run is the reminder to update. An update
+younger than the Dependabot cooldown (one week, `.github/dependabot.yml`) can wait for Dependabot's pull request.
+
+`scorecard` also fails for a dependency without any Scorecard (no GitHub repository, or one Scorecard has not
+scored): such a dependency needs an entry with `reviewed_score: null` in `script/scorecard_allowlist.yml`.
+
 Mutant requires the `parser` gem, which only has a grammar for Ruby 3.3: on newer Rubies it prints warnings. Run
 `script/check mutant` on Ruby 3.3.13, as CI does; the hold and its exact upstream reason are recorded in
 `script/outdated_holds.yml`, and `rake outdated` fails once a newer mutant or parser release makes it worth
@@ -80,6 +89,9 @@ re-checking. While iterating, run one subject at a time, e.g. `bundle exec mutan
   workflows name, each the newest patch of its minor), every GitHub Action (pinned to a commit SHA) and every tool of
   `tools/` is at its newest release. Anything that cannot be is listed in `script/outdated_holds.yml` with the
   upstream reason; `rake outdated` fails for anything else that is outdated and for a hold that is no longer needed.
+  The release workflow is the exception for RubyGems and Bundler: it uses the RubyGems that ships with the Ruby of
+  `.ruby-version` and the Bundler of `Gemfile.lock`, so that nothing unpinned runs in the job that signs and
+  publishes.
 - `lib/` is `# typed: strong`. Type the RuboCop APIs it calls in `sorbet/rbi/shims/rubocop.rbi` rather than loosening
   the typed sigil. The example files of the specs are `# typed: false`: the RSpec DSL cannot be typed without
   `T.bind`; every other Ruby file is `# typed: strict`.

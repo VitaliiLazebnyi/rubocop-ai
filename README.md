@@ -22,12 +22,13 @@ require:
   - rubocop-ai
 ```
 
-Now you can run `rubocop` and it will automatically apply the loaded cops, including `AI/AdverbSpam`.
+Now you can run `rubocop` and it will automatically apply the loaded cops, including `AI/AdverbSpam`. The extension
+is loaded with `require:`; listing it under `plugins:` is not supported yet.
 
 ### AI/AdverbSpam
 
-Reports comments that contain a chain of two or more adverbs (words ending in "ly"), which malfunctioning AI
-documentation generators tend to produce, and removes the chain when autocorrecting:
+Reports a chain of three or more adverbs (words ending in "ly") in a row in a comment, which malfunctioning AI
+documentation generators tend to produce:
 
 ```ruby
 # bad
@@ -37,18 +38,50 @@ documentation generators tend to produce, and removes the chain when autocorrect
 # @param name [String] the name of the record
 ```
 
-Common verbs and nouns that end in "ly" ("apply", "reply", "supply", "family", ...) are not adverbs and never count
-towards a chain, so `# Only apply this when needed` is left alone. A comment that held nothing but the chain is
-corrected to a single `#`.
+Only the chain is reported. Ordinary prose is left alone:
+
+- Two adverbs in a row are normal English (`# This is usually really slow`), so a chain needs three
+  (`MinChainLength`).
+- Only blanks and commas may separate the adverbs of a chain: it ends at the end of a sentence or clause and at the
+  end of the line.
+- Common verbs and nouns that end in "ly" ("apply", "reply", "supply", "family", ...) are not adverbs, and neither
+  are the words of `AllowedWords` ("only", "early", "daily", "weekly", "monthly", "likely", ...): they never count
+  towards a chain, so `# Only apply this when needed` and `# Runs daily, weekly, monthly` are fine.
+- A part of a hyphenated word ("user-friendly") is not an adverb.
+
+Autocorrection removes the chain, with the blanks and commas around it; a comment that held nothing but the chain
+becomes a single `#`. It deletes words, which can change what a comment says, so the correction is marked unsafe:
+`rubocop -a` only reports the offense, and `rubocop -A` (`--autocorrect-all`) applies it. Review the result.
 
 ### Configuration
 
-By default, the `AI/AdverbSpam` cop is enabled. If you want to disable it or configure settings:
+The cop is enabled by default. Its settings and their defaults:
 
 ```yaml
 AI/AdverbSpam:
   Enabled: true
+  # The number of adverbs in a row that make a chain.
+  MinChainLength: 3
+  # Words ending in "ly" that never count towards a chain. Setting it replaces the default list.
+  AllowedWords:
+    - daily
+    - early
+    - friendly
+    - hourly
+    - likely
+    - monthly
+    - nightly
+    - only
+    - quarterly
+    - unlikely
+    - weekly
+    - yearly
+  # The correction deletes words: it runs with `rubocop -A` only.
+  SafeAutoCorrect: false
 ```
+
+If you use `rubocop-md`, the prose of Markdown files is checked as comments too; exclude them (`Exclude: ["**/*.md"]`)
+if that is not what you want.
 
 ## Development
 

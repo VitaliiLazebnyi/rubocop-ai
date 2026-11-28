@@ -1,6 +1,8 @@
 ---
-# Dependabot proposes every update of every ecosystem the repository pins, after a cooldown of a week; `rake
-# outdated` (CI) fails while anything is outdated and not on the documented hold list (script/outdated_holds.yml).
+# Dependabot proposes every update of every ecosystem the repository pins, after a cooldown of a week. `rake
+# outdated` fails while anything is outdated and not on the documented hold list (script/outdated_holds.yml); it
+# runs on a schedule (.github/workflows/outdated.yml), not on pull requests, so an update that is still in its
+# cooldown blocks nothing.
 updates:
   - cooldown:
       default-days: 7

@@ -259,8 +259,10 @@ Establishing reproducible development environments relies on explicitly defined 
   `.ruby-version` file to ensure parity between developer machines and CI contexts. Modern toolchains (like `mise` or
   `rbenv`) naturally ingest this.
 - **Dependency Pinning (Gemspec vs. Gemfile)**:
-  - For reusable generic libraries (gems), do NOT commit `Gemfile.lock` to version control. This ensures CI pipelines
-    resolve the appropriate, environment-compatible dependencies during multi-version matrix tests.
+  - Commit `Gemfile.lock` for the development bundle: CI installs it frozen (`bundler-cache`), the dependency
+    Scorecard check reads it, and every job runs the same reviewed releases. Keep it current (`rake outdated`), and
+    test the lower bounds of the runtime dependencies with a separate gemfile (`gemfiles/oldest.gemfile`), whose lock
+    is not committed. The lock is never shipped in the gem, so it does not constrain the gem's users.
   - Maintain all dependencies (runtime and development) strictly within the `gemspec`. The `Gemfile` should only
     contain `gemspec`.
   - Default to safe version bounds utilizing the pessimistic operator (`~> x.y`) inside the `gemspec`. However, if

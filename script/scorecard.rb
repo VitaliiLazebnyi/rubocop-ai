@@ -3,7 +3,8 @@
 # typed: strict
 # frozen_string_literal: true
 
-# Fails when a dependency's OpenSSF Scorecard is below THRESHOLD, unless script/scorecard_allowlist.yml
+# Fails when a dependency's OpenSSF Scorecard is below THRESHOLD, or when the dependency has no score at all (it
+# names no GitHub repository, or Scorecard has not scored that repository), unless script/scorecard_allowlist.yml
 # allows that dependency with a reason, and when an allowance is stale. It scores every gem of Gemfile.lock
 # and every GitHub Action the workflows use, through the source repository each one names.
 #
@@ -74,6 +75,29 @@ module Scorecard
     # @return [Float, nil] the Scorecard score of its repository, or nil when it has none
     sig { returns(T.nilable(Float)) }
     attr_reader :score
+
+    # @return [Boolean] whether the score reaches the threshold; a dependency without a score does not
+    sig { returns(T::Boolean) }
+    def passing?
+      (score || 0.0) >= THRESHOLD
+    end
+
+    # @return [String] what is wrong with the score of a dependency that is not passing
+    sig { returns(String) }
+    def verdict
+      score ? "BELOW #{THRESHOLD}" : 'NOT SCORED'
+    end
+
+    # Whether the allowlist allows the dependency as it is now: a low score needs an allowance that was reviewed
+    # at a score, and a missing score one that was reviewed without (+reviewed_score: null+), so a repository that
+    # Scorecard starts to score below the threshold is reviewed again.
+    #
+    # @return [Boolean]
+    sig { returns(T::Boolean) }
+    def allowed?
+      entry = allowance or return false
+      !entry.fetch('reviewed_score') == !score
+    end
   end
 
   # rubygems.org and the Scorecard API.
@@ -180,7 +204,7 @@ module Scorecard
       problems.size.clamp(0, 1)
     end
 
-    # Every dependency below the threshold, and every stale allowance.
+    # Every dependency below the threshold or without a score, and every stale allowance.
     #
     # @return [Array<String>]
     sig { returns(T::Array[String]) }
@@ -195,9 +219,8 @@ module Scorecard
     # @return [String, nil]
     sig { params(dependency: Dependency).returns(T.nilable(String)) }
     def problem(dependency)
-      value = dependency.score
       label = dependency.describe
-      return low(dependency, label) if value && value < THRESHOLD
+      return low(dependency, label) unless dependency.passing?
 
       puts(label)
       stale_allowance(dependency)
@@ -215,19 +238,18 @@ module Scorecard
 
     private
 
-    # The allowance of a dependency that is not below the threshold (any more).
+    # The allowance of a dependency that reaches the threshold (now).
     sig { params(dependency: Dependency).returns(T.nilable(String)) }
     def stale_allowance(dependency)
       "STALE ALLOWANCE (scores #{dependency.score || 'nothing'} now): #{dependency.label}" if dependency.allowance
     end
 
-    # A dependency below the threshold: allowed (printed with its reason) or a problem.
+    # A dependency below the threshold or without a score: allowed (printed with its reason) or a problem.
     sig { params(dependency: Dependency, label: String).returns(T.nilable(String)) }
     def low(dependency, label)
-      allowance = dependency.allowance
-      return "BELOW #{THRESHOLD}: #{label}" unless allowance
+      return "#{dependency.verdict}: #{label}" unless dependency.allowed?
 
-      puts("allowed: #{label} - #{allowance.fetch('reason')}")
+      puts("allowed: #{label} - #{dependency.allowance&.fetch('reason')}")
     end
   end
 end

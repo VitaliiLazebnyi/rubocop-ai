@@ -35,6 +35,23 @@ RSpec.describe(RuboCop::AI) do
     end
   end
 
+  describe 'the publishing steps of the release workflow', bug: 'BUG-CI-005' do
+    let(:steps) do
+      workflow = YAML.safe_load_file(File.join(described_class.project_root, '.github', 'workflows', 'release.yml'))
+      workflow.dig('jobs', 'build_and_release', 'steps').map { |step| step.fetch('run', '') }
+    end
+
+    it 'pushes the gem to RubyGems before it creates the GitHub release' do
+      expect(steps.join("\n").scan(/gem push|gh release create/)).to(eq(['gem push', 'gh release create']))
+    end
+
+    it 'can be run again: a published version is not pushed twice, and an existing release is kept' do
+      guarded = steps.grep(/gem push|gh release create/).map { |run| run[/^.*\|\| (gem push|gh release create)/, 1] }
+
+      expect(guarded).to(eq(['gem push', 'gh release create']))
+    end
+  end
+
   describe 'the gemspec', bug: 'BUG-RB-005' do
     let(:specification) { Gem::Specification.load(File.join(described_class.project_root, 'rubocop-ai.gemspec')) }
 

@@ -36,15 +36,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # RubyGems itself prints Ruby warnings while setup-ruby installs it, so it runs without them.
+      # Nothing floats in the job that signs and publishes: RubyGems is the one that ships with the Ruby of
+      # .ruby-version (`default`: no rubygems-update is downloaded), and Bundler the one Gemfile.lock names
+      # (BUNDLED WITH), not whatever is newest at the moment of the release. RubyGems itself prints Ruby warnings
+      # while setup-ruby installs Bundler, so it runs without them.
       - env:
           RUBYOPT: ""
         uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
-          bundler: latest
+          bundler: Gemfile.lock
           bundler-cache: false
           ruby-version: .ruby-version
-          rubygems: latest
+          rubygems: default
       - name: Check the Ruby version
         run: script/check_ruby.sh
 
@@ -74,17 +77,24 @@ jobs:
       - name: Verify the built gem is signed
         run: gem spec "rubocop-ai-${VERSION}.gem" cert_chain | grep -q 'BEGIN CERTIFICATE'
 
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        name: Create the GitHub release
-        run: >-
-          gh release create "${GITHUB_REF_NAME}" "rubocop-ai-${VERSION}.gem" --generate-notes
-          --title "${GITHUB_REF_NAME}"
-
+      # The gem is published first: a GitHub release must never announce a gem that RubyGems does not have. Both
+      # steps can be run again after a failure: a version that RubyGems already has is not pushed a second time
+      # (RubyGems refuses that), and an existing GitHub release only gets the gem attached again.
       # Pinned to the release commit (credential-handling step; never track a mutable ref here).
       - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
 
-      - run: gem push "rubocop-ai-${VERSION}.gem"
+      - name: Publish the gem to RubyGems (unless an earlier attempt already did)
+        run: |
+          published="https://rubygems.org/api/v2/rubygems/rubocop-ai/versions/${VERSION}.json"
+          curl --fail --silent --output /dev/null "${published}" || gem push "rubocop-ai-${VERSION}.gem"
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        name: Create the GitHub release (unless it exists) and attach the gem
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release view "${tag}" > /dev/null 2>&1 || gh release create "${tag}" --generate-notes --title "${tag}"
+          gh release upload "${tag}" "rubocop-ai-${VERSION}.gem" --clobber
     timeout-minutes: 15
 
   # Gate the release on the verification suite, so that a broken tagged commit can never ship.
@@ -110,13 +120,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No dependency cache in the release pipeline: a poisoned cache must never reach a published gem.
+      # No dependency cache in the release pipeline: a poisoned cache must never reach a published gem. RubyGems
+      # and Bundler are the same, fixed ones as in the publishing job (see there).
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
-          bundler: latest
+          bundler: Gemfile.lock
           bundler-cache: false
           ruby-version: .ruby-version
-          rubygems: latest
+          rubygems: default
       - name: Check the Ruby version
         run: script/check_ruby.sh
       - run: bundle install --jobs 4 --retry 3

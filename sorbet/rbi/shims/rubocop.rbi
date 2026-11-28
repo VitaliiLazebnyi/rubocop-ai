@@ -7,6 +7,24 @@
 class Parser::Source::Comment
   sig { returns(String) }
   def text; end
+
+  sig { returns(Parser::Source::Map) }
+  def loc; end
+end
+
+class Parser::Source::Map
+  sig { returns(Parser::Source::Range) }
+  def expression; end
+end
+
+class Parser::Source::Range
+  # An empty range at the beginning of this one.
+  sig { returns(Parser::Source::Range) }
+  def begin; end
+
+  # A range whose ends are moved by the given numbers of characters.
+  sig { params(begin_pos: Integer, end_pos: Integer).returns(Parser::Source::Range) }
+  def adjust(begin_pos: 0, end_pos: 0); end
 end
 
 class RuboCop::AST::ProcessedSource
@@ -17,6 +35,10 @@ end
 class RuboCop::Cop::Base
   sig { returns(RuboCop::AST::ProcessedSource) }
   def processed_source; end
+
+  # The settings of the cop, whose values are YAML values (scalars, arrays and hashes).
+  sig { returns(T::Hash[String, Object]) }
+  def cop_config; end
 
   sig do
     params(
@@ -36,6 +58,12 @@ class RuboCop::Cop::Corrector < ::Parser::Source::TreeRewriter
       .returns(T.self_type)
   end
   def replace(range, content); end
+
+  # Inherited from Parser::Source::TreeRewriter; RuboCop's corrector also accepts nodes and comments.
+  sig do
+    params(range: T.any(Parser::Source::Comment, Parser::Source::Range, RuboCop::AST::Node)).returns(T.self_type)
+  end
+  def remove(range); end
 end
 
 class RuboCop::Config
