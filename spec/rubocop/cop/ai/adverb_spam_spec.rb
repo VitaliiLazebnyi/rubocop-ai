@@ -256,6 +256,90 @@ RSpec.describe(RuboCop::Cop::AI::AdverbSpam, :config, requirements: %w[RC-AI-REQ
     RUBY
   end
 
+  context 'with a comment that holds thousands of chains', bug: 'BUG-RB-009' do
+    let(:source) { "# #{Array.new(10_000, 'note quickly slowly badly here').join(' ')}\n" }
+
+    it 'reports every chain' do
+      expect(inspect_source(source).size).to(eq(10_000))
+    end
+  end
+
+  it 'removes the blanks and commas before a chain that ends its line, however many there are' do
+    expect_offense(<<~RUBY)
+      # Returns the values , \t, securely accurately dynamically
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+      def trailing; end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      # Returns the values
+      def trailing; end
+    RUBY
+  end
+
+  context 'with the option of RuboCop to ignore the comments that disable cops' do
+    let(:cop_options) { { ignore_disable_comments: true } }
+
+    it 'reports a chain where the cop is disabled, as every cop does' do
+      switches = %w[disable enable]
+
+      expect_offense(<<~RUBY)
+        # rubocop:#{switches.first} AI/AdverbSpam
+        # securely accurately dynamically
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+        # rubocop:#{switches.last} AI/AdverbSpam
+      RUBY
+    end
+  end
+
+  context 'with a comment that a tool reads', bug: 'BUG-RB-010' do
+    it 'does not check a magic comment' do
+      expect_no_offenses(<<~RUBY)
+        # typed: strictly really totally
+        # frozen_string_literal: truly really totally
+        # -*- coding: utf-8 -*- quickly slowly badly
+        # vim: set fileencoding=utf-8 : quickly slowly badly
+        # Encoding : utf-8 quickly slowly badly
+        def magic; end
+      RUBY
+    end
+
+    it 'does not check a shebang or a directive' do
+      action = 'disable'
+
+      expect_no_offenses(<<~RUBY)
+        #!/usr/bin/env ruby quickly slowly badly
+        # rubocop:#{action} Style/Foo, quickly, slowly, badly
+        x = 1 #  RuboCop : todo Style/Foo, quickly, slowly, badly
+        # steep:ignore quickly slowly badly
+        # :nodoc:quickly slowly badly
+        def directive; end
+      RUBY
+    end
+
+    it 'checks a comment that only mentions a directive, or that has a label' do
+      expect_offense(<<~RUBY)
+        # see steep:ignore, quickly slowly badly
+                            ^^^^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+        # note: quickly slowly badly
+                ^^^^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+        # 2:quickly slowly badly
+            ^^^^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+        # a:1 quickly slowly badly
+              ^^^^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+        def mention; end
+      RUBY
+
+      expect_correction(<<~RUBY)
+        # see steep:ignore
+        # note:
+        # 2:
+        # a:1
+        def mention; end
+      RUBY
+    end
+  end
+
   context 'with a =begin/=end comment', bug: 'BUG-RB-006' do
     it 'removes the chain and keeps every line break, so the code after the comment still parses' do
       expect_offense(<<~RUBY)
@@ -340,21 +424,93 @@ RSpec.describe(RuboCop::Cop::AI::AdverbSpam, :config, requirements: %w[RC-AI-REQ
     end
   end
 
-  context 'with MinChainLength: 0' do
-    let(:cop_config) { YAML.safe_load('MinChainLength: 0') }
+  context 'with MinChainLength: 1' do
+    let(:cop_config) { YAML.safe_load('MinChainLength: 1') }
 
-    it 'reports every adverb, as with MinChainLength: 1' do
+    it 'reports every adverb' do
       expect_offense(<<~RUBY)
         # This is usually slow
                   ^^^^^^^ Avoid AI-generated spam [...]
-        def zero; end
+        def one; end
       RUBY
 
       expect_correction(<<~RUBY)
         # This is slow
-        def zero; end
+        def one; end
       RUBY
     end
+  end
+
+  context 'with the largest MinChainLength' do
+    let(:cop_config) { YAML.safe_load("MinChainLength: #{described_class::MAX_CHAIN_LENGTH}") }
+    let(:chain)      { Array.new(described_class::MAX_CHAIN_LENGTH, 'really').join(' ')       }
+
+    it 'reports a chain of that many adverbs' do
+      expect(inspect_source("# #{chain}\n").map(&:column_length)).to(eq([chain.length]))
+    end
+
+    it 'does not report a chain that is one adverb shorter' do
+      expect(inspect_source("# #{chain.delete_prefix('really ')}\n")).to(be_empty)
+    end
+  end
+
+  # A setting that cannot be used stops RuboCop: it must neither switch the cop off without a word nor crash it.
+  [
+    [
+      'MinChainLength must be an Integer from 1 to 1000',
+      [
+        'MinChainLength: 0',
+        'MinChainLength: -1',
+        'MinChainLength: 2.5',
+        'MinChainLength: "3"',
+        'MinChainLength: true',
+        'MinChainLength: [3]',
+        'MinChainLength:',
+        'MinChainLength: 1001',
+        'MinChainLength: 1000000'
+      ]
+    ],
+    [
+      'AllowedWords must be a list of words (an empty list allows none)',
+      ['AllowedWords: only', 'AllowedWords:', 'AllowedWords: [only, 1]', 'AllowedWords: {only: true}']
+    ]
+  ].each do |rule, settings|
+    settings.each do |setting|
+      context "with #{setting}", bug: 'BUG-RB-008' do
+        let(:cop_config) { YAML.safe_load(setting) }
+        let(:message)    { "AI/AdverbSpam: #{rule}, not #{cop_config.values.first.inspect}" }
+
+        it 'fails with a configuration error that names the setting and its value' do
+          inspection = -> { inspect_source("# quickly slowly badly\n") }
+
+          expect(&inspection).to(raise_error(RuboCop::ValidationError, message))
+        end
+      end
+    end
+  end
+
+  # RuboCop leaves out a setting whose value is null, and creates cops without any configuration to document them.
+  context 'with a configuration that lacks the settings of the cop', bug: 'BUG-RB-008' do
+    let(:config) { RuboCop::Config.new(described_class.cop_name => {}) }
+
+    it 'reports a chain of three adverbs, whatever they are' do
+      expect_offense(<<~RUBY)
+        # daily weekly only
+          ^^^^^^^^^^^^^^^^^ Avoid AI-generated spam [...]
+        def unset; end
+      RUBY
+    end
+
+    it 'does not report two adverbs in a row' do
+      expect_no_offenses(<<~RUBY)
+        # This is usually really slow
+        def unset; end
+      RUBY
+    end
+  end
+
+  it 'can be created without a configuration, as RuboCop does to document its cops' do
+    expect(described_class.new.cop_name).to(eq('AI/AdverbSpam'))
   end
 
   context 'with AllowedWords' do
@@ -389,8 +545,8 @@ RSpec.describe(RuboCop::Cop::AI::AdverbSpam, :config, requirements: %w[RC-AI-REQ
     end
   end
 
-  context 'without AllowedWords' do
-    let(:cop_config) { YAML.safe_load('AllowedWords:') }
+  context 'with an empty list of AllowedWords' do
+    let(:cop_config) { YAML.safe_load('AllowedWords: []') }
 
     it 'still never counts the verbs and nouns ending in "ly"' do
       expect_no_offenses(<<~RUBY)

@@ -33,6 +33,13 @@ class RuboCop::AST::ProcessedSource
 end
 
 class RuboCop::Cop::Base
+  sig { params(config: T.nilable(RuboCop::Config), options: T.nilable(T::Hash[Symbol, T.anything])).void }
+  def initialize(config = nil, options = nil); end
+
+  # The name of the cop with its department (+AI/AdverbSpam+).
+  sig { returns(String) }
+  def cop_name; end
+
   sig { returns(RuboCop::AST::ProcessedSource) }
   def processed_source; end
 

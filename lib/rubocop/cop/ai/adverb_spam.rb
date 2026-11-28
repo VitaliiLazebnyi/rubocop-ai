@@ -18,7 +18,13 @@ module RuboCop
       # A chain is +MinChainLength+ (3 by default) or more adverbs in a row, separated only by blanks and commas.
       # An adverb is a whole word ending in "ly" that is neither one of {NON_ADVERBS} nor one of +AllowedWords+;
       # a part of a hyphenated word ("user-friendly") is not a word. Only the chain is reported and removed, and
-      # the correction is unsafe (+rubocop -A+): it deletes words, which a person should review.
+      # the correction is unsafe (+rubocop -A+): it deletes words, which a person should review. Magic comments
+      # and tool directives (+# typed:+, +# rubocop:+, a shebang) are never checked.
+      #
+      # +MinChainLength+ must be an Integer from 1 to {MAX_CHAIN_LENGTH} and +AllowedWords+ a list of words;
+      # any other value is a configuration error, which stops RuboCop. A setting that the configuration lacks
+      # counts as {DEFAULT_CHAIN_LENGTH} adverbs and as no allowed word: RuboCop leaves out a setting whose value
+      # is +null+, and it creates cops without any configuration (to document them).
       #
       # @example
       #   # bad
@@ -75,45 +81,50 @@ module RuboCop
         ].freeze
         public_constant :NON_ADVERBS
 
-        # An adverb chain found in a comment (a match of the chain pattern, which ends with the blanks and commas
-        # that follow the chain), and the part of the comment that goes away with it.
+        # The largest +MinChainLength+: a longer chain does not fit a comment anyone would write, and a Regexp cannot
+        # repeat a group without limit.
+        MAX_CHAIN_LENGTH = 1000
+        # The +MinChainLength+ of a configuration that does not set it (config/default.yml sets the same).
+        DEFAULT_CHAIN_LENGTH = 3
+        public_constant :MAX_CHAIN_LENGTH, :DEFAULT_CHAIN_LENGTH
+
+        # The start of a comment that a tool reads, not a person: a shebang, an Emacs file variable line, a comment
+        # with a key that Ruby, RuboCop, Sorbet, RBS or Vim reads (+# encoding: utf-8+), or any other directive
+        # written as +tool:word+ (+# steep:ignore+).
+        DIRECTIVE = /
+          \A\#(?:
+            ! |
+            \s*-\*- |
+            \s*(?:coding|encoding|fileencoding|frozen_string_literal|rbs_inline|rubocop)\s*: |
+            \s*(?:shareable_constant_value|typed|vim|warn_indent)\s*: |
+            \s*:?[a-z_]+:[a-z_]
+          )
+        /ix
+        private_constant :DIRECTIVE
+
+        # An adverb chain found in a comment (a match of the chain pattern: its +chain+ group holds the adverbs, and
+        # the blanks and commas that follow them end the match), and the part of the comment that goes away with it.
         class Chain
           extend T::Sig
 
-          # The blanks and commas at the end of a text.
-          SEPARATORS = /[ \t,]+\z/
+          # The blanks and commas at the start of a text.
+          LEADING_SEPARATORS = /\A[ \t,]+/
           # The text before a chain that starts its comment: only comment markers.
           MARKERS = /\A#+[ \t]*\z/
           # The text after a chain that ends its comment: nothing, or closing punctuation.
           CLOSING = /\A[.;:!?]*\z/
           # The text after a chain that ends its line (a +=begin+ comment has several lines).
           LINE_END = /\A[.;:!?]*$/
-          private_constant :SEPARATORS, :MARKERS, :CLOSING, :LINE_END
+          private_constant :LEADING_SEPARATORS, :MARKERS, :CLOSING, :LINE_END
 
-          # Every adverb chain of a comment.
+          # Every adverb chain of a comment, found one after the other: a comment may hold any number of them.
           #
           # @param comment [Parser::Source::Comment]
           # @param pattern [Regexp] the chain pattern
           # @return [Array<Chain>]
           sig { params(comment: Parser::Source::Comment, pattern: Regexp).returns(T::Array[Chain]) }
           def self.all(comment, pattern)
-            from(comment, pattern, pattern.match(comment.text))
-          end
-
-          # The chain of +match+ and every chain after it in the comment.
-          #
-          # @param comment [Parser::Source::Comment]
-          # @param pattern [Regexp] the chain pattern
-          # @param match [MatchData, nil] a match of the chain pattern in the text of the comment, if any
-          # @return [Array<Chain>]
-          sig do
-            params(comment: Parser::Source::Comment, pattern: Regexp, match: T.nilable(MatchData))
-              .returns(T::Array[Chain])
-          end
-          def self.from(comment, pattern, match)
-            return [] unless match
-
-            [new(comment, match), *from(comment, pattern, pattern.match(comment.text, match.end(0)))]
+            matches(comment.text, pattern).map { |match| new(comment, match) }
           end
 
           # @param comment [Parser::Source::Comment] the comment that holds the chain
@@ -127,8 +138,7 @@ module RuboCop
           # @return [Parser::Source::Range] the adverbs of the chain, from the first to the last
           sig { returns(Parser::Source::Range) }
           def range
-            first = @match.begin(0)
-            within_comment(first, first + @match.to_s.sub(SEPARATORS, '').length)
+            within_comment(@match.begin(:chain), @match.end(:chain))
           end
 
           # Removes the chain from its comment; a comment that held nothing else becomes a single +#+.
@@ -143,6 +153,24 @@ module RuboCop
               corrector.remove(within_comment(removal_begin, @match.end(0)))
             end
           end
+
+          # Every match of the chain pattern in a text, found one after the other: each search starts where the
+          # adverbs of the match before it end.
+          #
+          # @param text [String] the text of a comment
+          # @param pattern [Regexp] the chain pattern
+          # @return [Array<MatchData>]
+          sig { params(text: String, pattern: Regexp).returns(T::Array[MatchData]) }
+          def self.matches(text, pattern)
+            matches = []
+            match = T.let(pattern.match(text), T.nilable(MatchData))
+            while match
+              matches << match
+              match = pattern.match(text, match.end(:chain))
+            end
+            matches
+          end
+          private_class_method :matches
 
           private
 
@@ -161,52 +189,94 @@ module RuboCop
           end
 
           # Where the text to remove begins: at the chain, or, when the chain ends its line, at the blanks and
-          # commas before it, so that no trailing blank is left behind.
+          # commas before it, so that no trailing blank is left behind. (They are the first characters of the text
+          # before the chain read backwards: a pattern anchored at the start is matched in a single pass.)
           #
           # @return [Integer]
           sig { returns(Integer) }
           def removal_begin
-            return @match.begin(0) unless @match.post_match.match?(LINE_END)
+            return @match.begin(:chain) unless @match.post_match.match?(LINE_END)
 
-            @match.pre_match.sub(SEPARATORS, '').length
+            @match.pre_match.reverse.sub(LEADING_SEPARATORS, '').length
           end
         end
         private_constant :Chain
+
+        # Reads the settings of the cop. RuboCop creates the cop before it inspects a file, and outside the error
+        # handling that would hide a failure of a single cop, so a setting that cannot be used stops the run with
+        # its message.
+        #
+        # @param config [RuboCop::Config, nil] the configuration of the run
+        # @param options [Hash, nil] the options of the run
+        # @raise [RuboCop::ValidationError] when +MinChainLength+ or +AllowedWords+ is not valid
+        sig { params(config: T.nilable(::RuboCop::Config), options: T.nilable(T::Hash[Symbol, T.anything])).void }
+        def initialize(config = nil, options = nil)
+          super
+          @chain_pattern = T.let(chain_pattern, Regexp)
+        end
 
         # Triggered for each new file/investigation to scan comments for invalid documentation spam.
         #
         # @return [void]
         sig { void }
         def on_new_investigation
-          pattern = chain_pattern
-          processed_source.comments.each { |comment| check(comment, pattern) }
+          processed_source.comments.each { |comment| check(comment) }
         end
 
         private
 
         # The pattern of an adverb chain, with the blanks and commas that follow it, for the settings of the cop:
-        # +MinChainLength+ or more adverbs in a row, none of them one of {NON_ADVERBS} or of +AllowedWords+. It
-        # never matches across a line break or a sentence end, and never a part of a hyphenated word. It always
-        # starts with an adverb, so a +MinChainLength+ below 1 cannot make it match nothing. It is compiled once
-        # per inspected file.
+        # +MinChainLength+ or more adverbs in a row, none of them one of {NON_ADVERBS} or of +AllowedWords+. Its
+        # +chain+ group holds the adverbs, from the first to the last. It never matches across a line break or a
+        # sentence end, and never a part of a hyphenated word.
         #
         # @return [Regexp]
         sig { returns(Regexp) }
         def chain_pattern
-          settings = cop_config
-          exempt = Regexp.union(Array(settings.fetch('AllowedWords')) + NON_ADVERBS).source
+          exempt = Regexp.union(allowed_words + NON_ADVERBS).source
           adverb = "(?<![[:word:]-])(?!(?:#{exempt})(?![[:word:]-]))[a-z]+ly(?![[:word:]-])"
-          /(?=#{adverb})(?:#{adverb}[ \t,]*){#{settings.fetch('MinChainLength')},}/i
+          /(?<chain>#{adverb}(?:[ \t,]+#{adverb}){#{min_chain_length - 1},})[ \t,]*/i
         end
 
-        # Reports every adverb chain of +comment+.
+        # @return [Integer] the +MinChainLength+ setting
+        # @raise [RuboCop::ValidationError] unless it is an Integer from 1 to {MAX_CHAIN_LENGTH}
+        sig { returns(Integer) }
+        def min_chain_length
+          length = cop_config.fetch('MinChainLength', DEFAULT_CHAIN_LENGTH)
+          return length if length.instance_of?(Integer) && length.between?(1, MAX_CHAIN_LENGTH)
+
+          invalid("MinChainLength must be an Integer from 1 to #{MAX_CHAIN_LENGTH}", length)
+        end
+
+        # @return [Array<String>] the +AllowedWords+ setting
+        # @raise [RuboCop::ValidationError] unless it is a list of words
+        sig { returns(T::Array[String]) }
+        def allowed_words
+          words = cop_config.fetch('AllowedWords', [])
+          return words if words.instance_of?(Array) && words.all?(String)
+
+          invalid('AllowedWords must be a list of words (an empty list allows none)', words)
+        end
+
+        # Stops RuboCop with a configuration error.
+        #
+        # @param rule [String] what the setting must be
+        # @param value [Object] what it is
+        # @raise [RuboCop::ValidationError]
+        sig { params(rule: String, value: T.nilable(Object)).returns(T.noreturn) }
+        def invalid(rule, value)
+          raise(ValidationError, "#{cop_name}: #{rule}, not #{value.inspect}")
+        end
+
+        # Reports every adverb chain of +comment+, unless a tool reads the comment.
         #
         # @param comment [Parser::Source::Comment]
-        # @param pattern [Regexp] the chain pattern
         # @return [void]
-        sig { params(comment: Parser::Source::Comment, pattern: Regexp).void }
-        def check(comment, pattern)
-          Chain.all(comment, pattern).each { |chain| report(chain.range, chain) }
+        sig { params(comment: Parser::Source::Comment).void }
+        def check(comment)
+          return if comment.text.match?(DIRECTIVE)
+
+          Chain.all(comment, @chain_pattern).each { |chain| report(chain.range, chain) }
         end
 
         # Reports +chain+, with the correction that removes it.

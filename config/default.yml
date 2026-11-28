@@ -1,7 +1,7 @@
 ---
 AI/AdverbSpam:
   # Words ending in "ly" that are common in ordinary comments and never count towards an adverb chain (besides the
-  # verbs and nouns the cop always skips, such as "apply" or "family").
+  # verbs and nouns the cop always skips, such as "apply" or "family"). A list of words; `[]` allows none.
   AllowedWords:
     - daily
     - early
@@ -17,7 +17,8 @@ AI/AdverbSpam:
     - yearly
   Description: Avoid AI-generated spam inside comments (excessive adverbs/meaningless words).
   Enabled: true
-  # The number of adverbs in a row that make a chain. Two adverbs in a row are ordinary English ("usually really").
+  # The number of adverbs in a row that make a chain: an Integer from 1 to 1000. Two adverbs in a row are ordinary
+  # English ("usually really").
   MinChainLength: 3
   # The correction deletes the chain, which changes what the comment says: it only runs with `rubocop -A`.
   SafeAutoCorrect: false
