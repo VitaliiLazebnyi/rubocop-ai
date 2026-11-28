@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -76,7 +76,10 @@ jobs:
     timeout-minutes: 15
 
   # Every gem, Ruby, action and tool at its newest release, except the documented holds
-  # (script/outdated_holds.yml), which quote the upstream constraint that blocks each one.
+  # (script/outdated_holds.yml), which quote the upstream constraint that blocks each one. A newer release fails
+  # this job only once it has been public for the Dependabot cooldown (.github/dependabot.yml), so a release that
+  # upstream published a moment ago cannot fail a change that has nothing to do with it; the weekly run
+  # (outdated.yml) has no cooldown.
   outdated:
     name: Outdated dependencies
     permissions:
@@ -84,7 +87,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -103,7 +106,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -111,7 +114,10 @@ jobs:
           rubygems: latest
       - name: Check the Ruby version
         run: script/check_ruby.sh
-      - run: script/check outdated
+      # The token only authenticates the requests for the release dates (the GitHub API limits anonymous ones).
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: script/check outdated
     timeout-minutes: 15
 
   package:
@@ -121,7 +127,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -138,7 +144,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -156,7 +162,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -173,7 +179,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -191,7 +197,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -208,7 +214,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -223,6 +229,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # HOLD (script/outdated_holds.yml): the ruleset of main requires the checks `RSpec (Ruby 3.3.13)`,
+        # `RSpec (Ruby 3.4.12)` and `RSpec (Ruby 4.0.9)` by name, so these stay until the ruleset names the
+        # newest patch releases (3.3.14, 3.4.13, 4.0.10).
         ruby:
           - 3.3.13
           - 3.4.12
@@ -237,7 +246,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -254,14 +263,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
-          ruby-version: 3.3.13
+          ruby-version: 3.3.14
           rubygems: latest
       - name: Check the Ruby version
-        run: script/check_ruby.sh 3.3.13
+        run: script/check_ruby.sh 3.3.14
       - run: script/check spec_oldest
     timeout-minutes: 15
 
@@ -272,7 +281,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -289,7 +298,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
@@ -310,7 +319,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443

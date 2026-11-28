@@ -1,10 +1,67 @@
 ---
-# Dependencies whose OpenSSF Scorecard (https://scorecard.dev) is below the threshold of script/scorecard.rb but
-# which this project cannot drop or replace. Each entry names the score it was reviewed at and why the dependency
-# stays. `rake scorecard` fails for any other low-scoring dependency, for an entry whose dependency now scores at or
-# above the threshold, and for an entry the bundle no longer contains.
-actions: {}
+# Dependencies whose OpenSSF Scorecard (https://scorecard.dev) is below the threshold of script/scorecard.rb, or
+# which have no Scorecard at all, but which this project cannot drop or replace. Each entry records what was
+# reviewed (`reviewed_score`) and why the dependency stays:
+# - `reviewed_score: null`: the dependency names no GitHub repository, or Scorecard had no result for it. The entry
+#   stands while there is no result; a score below the threshold fails `rake scorecard`, to be reviewed.
+# - a `reviewed_score` below the threshold: the low score was reviewed. The entry stands at any low score, and
+#   while the API has no result.
+# - a `reviewed_score` at or above the threshold: the dependency passes, but the Scorecard API does not always
+#   give its result. The entry stands in for the score when the API has no result, and is never stale.
+# An entry that is not needed now (the dependency scores at or above the threshold) is reported by every run and
+# fails the strict one (UPSTREAM_STRICT=true, the weekly Security workflow), as does, in every run, an entry the
+# bundle no longer contains. `rake scorecard` fails for any other dependency that scores low or is not scored.
+actions:
+  github/codeql-action:
+    reason: >-
+      Scorecard has no result for github.com/github/codeql-action (checked on 2026-11-29). GitHub's own CodeQL
+      action, which the CodeQL and Scorecard workflows use to analyze the code and upload the results.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rubygems/configure-rubygems-credentials:
+    reason: >-
+      Scorecard has no result for github.com/rubygems/configure-rubygems-credentials (checked on 2026-11-29). The
+      RubyGems team's own action for trusted publishing (OIDC), which the release workflow uses instead of a
+      long-lived API key.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
 gems:
+  bigdecimal:
+    reason: >-
+      Scorecard has no result for github.com/ruby/bigdecimal (checked on 2026-11-29). In the bundle only because
+      other gems require it: dry-logic, dry-types.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  debride:
+    reason: >-
+      Scorecard has no result for github.com/seattlerb/debride (checked on 2026-11-29). A development dependency of
+      this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  dry-core:
+    reason: >-
+      Scorecard has no result for github.com/dry-rb/dry-core (checked on 2026-11-29). In the bundle only because
+      other gems require it: dry-configurable, dry-logic, dry-schema, dry-types.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  dry-initializer:
+    reason: >-
+      Scorecard has no result for github.com/dry-rb/dry-initializer (checked on 2026-11-29). In the bundle only
+      because other gems require it: dry-schema.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  erb:
+    reason: >-
+      Scorecard has no result for github.com/ruby/erb (checked on 2026-11-29). In the bundle only because other gems
+      require it: rdoc.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  flay:
+    reason: >-
+      Scorecard has no result for github.com/seattlerb/flay (checked on 2026-11-29). A development dependency of
+      this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
   flog:
     reason: >-
       The method-complexity gate (`rake flog`). It is the only tool that scores the complexity of each Ruby method
@@ -12,9 +69,185 @@ gems:
       (seattlerb). It is a development-only dependency and does not ship with the gem.
     reviewed_on: 2026-11-07
     reviewed_score: 1.5
+  io-console:
+    reason: >-
+      Scorecard has no result for github.com/ruby/io-console (checked on 2026-11-29). In the bundle only because
+      other gems require it: reline.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  irb:
+    reason: >-
+      Scorecard has no result for github.com/ruby/irb (checked on 2026-11-29). In the bundle only because other gems
+      require it: mutant.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  json:
+    reason: >-
+      Scorecard has no result for github.com/ruby/json (checked on 2026-11-29). In the bundle only because other
+      gems require it: rubocop.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  kramdown-parser-gfm:
+    reason: >-
+      Scorecard has no result for github.com/kramdown/parser-gfm (checked on 2026-11-29). In the bundle only because
+      other gems require it: rubocop-md.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  language_server-protocol:
+    reason: >-
+      Scorecard has no result for github.com/mtsmfm/language_server-protocol-ruby (checked on 2026-11-29). In the
+      bundle only because other gems require it: rubocop.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  lint_roller:
+    reason: >-
+      Scorecard has no result for github.com/standardrb/lint_roller (checked on 2026-11-29). In the bundle only
+      because other gems require it: rubocop, rubocop-md, rubocop-packaging, rubocop-performance, rubocop-rake,
+      rubocop-rspec, rubocop-thread_safety.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  logger:
+    reason: >-
+      Scorecard has no result for github.com/ruby/logger (checked on 2026-11-29). In the bundle only because other
+      gems require it: dry-core, rbs, reek.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  netrc:
+    reason: >-
+      Scorecard has no result for github.com/geemus/netrc (checked on 2026-11-29). In the bundle only because other
+      gems require it: tapioca.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  path_expander:
+    reason: >-
+      Scorecard has no result for github.com/seattlerb/path_expander (checked on 2026-11-29). In the bundle only
+      because other gems require it: debride, flay, flog.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  pp:
+    reason: >-
+      Scorecard has no result for github.com/ruby/pp (checked on 2026-11-29). In the bundle only because other gems
+      require it: irb.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  prettyprint:
+    reason: >-
+      Scorecard has no result for github.com/ruby/prettyprint (checked on 2026-11-29). In the bundle only because
+      other gems require it: pp.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  prism:
+    reason: >-
+      Scorecard has no result for github.com/ruby/prism (checked on 2026-11-29). In the bundle only because other
+      gems require it: debride, flay, flog, irb, rbi, rbs, rdoc, rubocop-ast, spoom, unparser.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rbi:
+    reason: >-
+      Scorecard has no result for github.com/Shopify/rbi (checked on 2026-11-29). In the bundle only because other
+      gems require it: rubocop-sorbet, spoom, tapioca.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  reline:
+    reason: >-
+      Scorecard has no result for github.com/ruby/reline (checked on 2026-11-29). In the bundle only because other
+      gems require it: irb.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  require-hooks:
+    reason: >-
+      Scorecard has no result for github.com/ruby-next/require-hooks (checked on 2026-11-29). In the bundle only
+      because other gems require it: tapioca.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rubocop-md:
+    reason: >-
+      Scorecard has no result for github.com/rubocop/rubocop-md (checked on 2026-11-29). A development dependency of
+      this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rubocop-performance:
+    reason: >-
+      Scorecard has no result for github.com/rubocop/rubocop-performance (checked on 2026-11-29). A development
+      dependency of this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rubocop-rake:
+    reason: >-
+      Scorecard has no result for github.com/rubocop/rubocop-rake (checked on 2026-11-29). A development dependency
+      of this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rubocop-rspec:
+    reason: >-
+      Scorecard has no result for github.com/rubocop/rubocop-rspec (checked on 2026-11-29). A development dependency
+      of this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  rubocop-thread_safety:
+    reason: >-
+      Scorecard has no result for github.com/rubocop/rubocop-thread_safety (checked on 2026-11-29). A development
+      dependency of this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
   ruby-progressbar:
     reason: >-
-      A hard runtime dependency of RuboCop (rubocop 1.92: ruby-progressbar ~> 1.7), which renders RuboCop's progress
+      A hard runtime dependency of RuboCop (rubocop 1.93: ruby-progressbar ~> 1.7), which renders RuboCop's progress
       output. RuboCop, which this gem extends, cannot be installed without it.
     reviewed_on: 2026-11-07
     reviewed_score: 2.8
+  rubydex:
+    reason: >-
+      Scorecard has no result for github.com/Shopify/rubydex (checked on 2026-11-29). In the bundle only because
+      other gems require it: tapioca.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  securerandom:
+    reason: >-
+      Scorecard has no result for github.com/ruby/securerandom (checked on 2026-11-29). In the bundle only because
+      other gems require it: mutant.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  sexp_processor:
+    reason: >-
+      Scorecard has no result for github.com/seattlerb/sexp_processor (checked on 2026-11-29). In the bundle only
+      because other gems require it: debride, flay, flog.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  spoom:
+    reason: >-
+      Scorecard has no result for github.com/Shopify/spoom (checked on 2026-11-29). In the bundle only because other
+      gems require it: rubocop-sorbet, tapioca.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  tapioca:
+    reason: >-
+      Scorecard has no result for github.com/Shopify/tapioca (checked on 2026-11-29). A development dependency of
+      this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  tsort:
+    reason: >-
+      Scorecard has no result for github.com/ruby/tsort (checked on 2026-11-29). In the bundle only because other
+      gems require it: rbs, rdoc, tapioca.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  unicode-display_width:
+    reason: >-
+      The Scorecard API does not always give the result of github.com/janlelis/unicode-display_width: on 2026-11-29
+      it answered 5.7 to a CI run and "not found" to every other request of that day. The score passes, and this
+      entry stands in for it when the API has no result. In the bundle only because other gems require it: rubocop.
+    reviewed_on: 2026-11-29
+    reviewed_score: 5.7
+  unicode-emoji:
+    reason: >-
+      Scorecard has no result for github.com/janlelis/unicode-emoji (checked on 2026-11-29). In the bundle only
+      because other gems require it: unicode-display_width.
+    reviewed_on: 2026-11-29
+    reviewed_score: null
+  yard-sorbet:
+    reason: >-
+      Scorecard has no result for github.com/dduugg/yard-sorbet (checked on 2026-11-29). A development dependency of
+      this gem (rubocop-ai.gemspec); it does not ship with the gem.
+    reviewed_on: 2026-11-29
+    reviewed_score: null

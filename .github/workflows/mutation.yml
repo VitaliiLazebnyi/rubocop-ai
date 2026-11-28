@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -27,18 +27,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # HOLD (script/outdated_holds.yml, ruby.mutant): mutant 0.17.1 requires `parser/current`, and parser 3.3.13.0
+      # HOLD (script/outdated_holds.yml, ruby.mutant): mutant 0.17.1 requires `parser/current`, and parser 3.3.14.0
       # only has grammars up to Ruby 3.3, so on Ruby 3.4 and 4.0 it prints warnings. Mutation testing runs on Ruby
-      # 3.3.13, the newest patch of the oldest supported Ruby, which the test matrix also covers. `rake outdated`
+      # 3.3.14, the newest patch of the oldest supported Ruby, which the test matrix also covers. `rake outdated`
       # fails as soon as a newer mutant or parser is released, to re-check this hold.
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler: latest
           bundler-cache: true
-          ruby-version: 3.3.13
+          ruby-version: 3.3.14
           rubygems: latest
       - name: Check the Ruby version
-        run: script/check_ruby.sh 3.3.13
+        run: script/check_ruby.sh 3.3.14
       # The whole gem is small enough to mutate on every change: every subject, every mutation, on pull requests
       # and pushes alike. Any alive mutation fails the build.
       - run: script/check mutant
@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443

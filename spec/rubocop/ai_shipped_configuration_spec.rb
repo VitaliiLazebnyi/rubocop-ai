@@ -73,7 +73,8 @@ RSpec.describe(RuboCop::AI) do
     let(:run) do
       Dir.mktmpdir do |directory|
         File.write(File.join(directory, '.rubocop.yml'), YAML.dump(user_config))
-        File.write(File.join(directory, 'sample.rb'), "# frozen_string_literal: true\n\n# securely accurately\n")
+        sample = "# frozen_string_literal: true\n\n# securely accurately dynamically\n"
+        File.write(File.join(directory, 'sample.rb'), sample)
         Open3.capture3(*rubocop, chdir: directory)
       end
     end
