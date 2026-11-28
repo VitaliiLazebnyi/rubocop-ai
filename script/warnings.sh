@@ -3,10 +3,13 @@
 # line with its line number. The only lines that do not count are the warnings of third-party gems listed in
 # script/upstream_warnings.txt, and CodeQL's description of its own deprecated option (below).
 # Used by script/check (the output of every check) and script/warning_gate.sh (the log of every CI job).
+#
+# UPSTREAM_WARNINGS names another list of exempt warnings than script/upstream_warnings.txt (the specs use it).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly root
+readonly list="${UPSTREAM_WARNINGS:-${root}/script/upstream_warnings.txt}"
 
 # Ruby and compiler style "warning:", the log levels of tools (WARN, level=warn, [warn]), GitHub annotations and
 # deprecation notices of any tool.
@@ -19,10 +22,14 @@ readonly pattern
 codeql_documentation='^[0-9TZ:.-]+ +"(title|description)" : "'
 readonly codeql_documentation
 
-upstream=$(grep -vE '^(#|$)' "${root}/script/upstream_warnings.txt")
+# The exempt upstream warnings. The list may be empty (that is its goal): grep then finds no line, which is not an
+# error, and an empty pattern, which would match, and so hide, every line, is replaced with one that matches none.
+upstream=$(grep -vE '^(#|$)' "${list}" || true)
 readonly upstream
+readonly no_line='^$'
 
-hits=$(grep -nE -e "${pattern}" | grep -vE -e "^[0-9]+:${codeql_documentation#^}" | grep -vE -e "${upstream}" || true)
+hits=$(grep -nE -e "${pattern}" | grep -vE -e "^[0-9]+:${codeql_documentation#^}" \
+  | grep -vE -e "${upstream:-${no_line}}" || true)
 if [[ -n ${hits} ]]; then
   printf '%s\n' "${hits}"
   exit 1

@@ -7,6 +7,7 @@ require 'json'
 require 'net/http'
 require 'open3'
 require 'sorbet-runtime'
+require 'time'
 require 'yaml'
 
 # Fails when anything in the toolchain is not at its newest release and is not on the documented hold list
@@ -16,26 +17,94 @@ require 'yaml'
 # - the Ruby in .ruby-version, and every Ruby the workflows name (each must be the newest patch of its minor),
 # - every GitHub Action, pinned to the commit of its newest release tag,
 # - every release binary of tools/releases.txt,
-# - the Python of the linters (.python-version), held back by a documented hold.
+# - the Python of the linters (.python-version): the newest minor release, unless a documented hold names another.
+#
+# The newest releases change without any commit here. On pushes and pull requests the check therefore honors the
+# cooldown that .github/dependabot.yml gives every update: something is outdated only once a release that it is
+# behind has been public for that many days, and until then the newer release is reported (COOLDOWN) without
+# failing. So an unrelated change is never asked for an update that Dependabot is told to hold back, and the
+# repository still cannot fall behind for longer than the cooldown. The strict run (UPSTREAM_STRICT=true: the
+# weekly and the manually started workflow, .github/workflows/outdated.yml) has no cooldown.
+#
+# The release dates come from rubygems.org, PyPI and the GitHub API (GH_TOKEN, when set, authenticates the
+# requests to the latter).
 module Outdated
   extend T::Sig
 
   ROOT = T.let(File.expand_path('..', __dir__), String)
-  public_constant :ROOT
+  # Whether a newer release counts from the moment it is public (the scheduled run), not after the cooldown.
+  STRICT = T.let(ENV.fetch('UPSTREAM_STRICT', 'false') == 'true', T::Boolean)
+  public_constant :ROOT, :STRICT
+
+  # The GitHub API, for the dates of releases.
+  module GitHub
+    extend T::Sig
+
+    # @param path [String] the path of a resource of the API
+    # @return [String, nil] the resource (JSON), or nil when there is none
+    sig { params(path: String).returns(T.nilable(String)) }
+    def self.get(path)
+      uri = URI("https://api.github.com/#{path}")
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request(uri)) }
+      return response.body.to_s if response.is_a?(Net::HTTPSuccess)
+
+      abort("GET #{uri}: #{response.code}") unless response.is_a?(Net::HTTPNotFound)
+    end
+
+    # @param uri [URI::Generic]
+    # @return [Net::HTTP::Get] the request for +uri+, authenticated when the environment has a token
+    sig { params(uri: URI::Generic).returns(Net::HTTP::Get) }
+    def self.request(uri)
+      token = ENV.fetch('GH_TOKEN', '')
+      Net::HTTP::Get.new(uri, token.empty? ? {} : { Authorization: "Bearer #{token}" })
+    end
+
+    # @param repository [String] +owner/name+
+    # @return [Array<String>] the names of the status checks that the rules of its main branch require
+    sig { params(repository: String).returns(T::Array[String]) }
+    def self.required_checks(repository)
+      rules = get("repos/#{repository}/rules/branches/main") or abort("#{repository} has no rules for main")
+      checks = JSON.parse(rules).flat_map { |rule| rule.dig('parameters', 'required_status_checks').to_a }
+      checks.map { |check| check.fetch('context').to_s }
+    end
+
+    # When a release tag was published: the publication of its GitHub release, or, for a tag without one, the
+    # date of the commit it points to.
+    #
+    # @param repository [String] +owner/name+
+    # @param tag [String]
+    # @param commit [String] the commit of the tag
+    # @return [Time]
+    sig { params(repository: String, tag: String, commit: String).returns(Time) }
+    def self.released(repository, tag, commit)
+      release = get("repos/#{repository}/releases/tags/#{tag}")
+      date = release ? JSON.parse(release).fetch('published_at') : commit_date(repository, commit)
+      Time.iso8601(date.to_s)
+    end
+
+    # @param repository [String] +owner/name+
+    # @param commit [String]
+    # @return [String] the date of the commit
+    sig { params(repository: String, commit: String).returns(String) }
+    def self.commit_date(repository, commit)
+      found = get("repos/#{repository}/commits/#{commit}") or abort("#{repository} has no commit #{commit}")
+      JSON.parse(found).dig('commit', 'committer', 'date').to_s
+    end
+  end
 
   # Newest releases, as published upstream.
   module Upstream
     extend T::Sig
 
-    # Release tags of the form `1.2.3` or `v1.2.3`, optionally peeled (`^{}`).
-    RELEASE_TAG = %r{\Arefs/tags/(v?\d+\.\d+\.\d+)(\^\{\})?\z}
+    # Release tags of the form `1.2.3` or `v1.2.3` (`v1_2_3` for the Rubies before 4.0), optionally peeled (`^{}`).
+    RELEASE_TAG = %r{\Arefs/tags/(v?\d+[._]\d+[._]\d+)(\^\{\})?\z}
     public_constant :RELEASE_TAG
 
     # @param text [String] a version, with or without a leading +v+
     # @return [Gem::Version]
     sig { params(text: String).returns(Gem::Version) }
     def self.version(text)
-      Gem::Version.new(text.delete_prefix('v'))
+      Gem::Version.new(text.delete_prefix('v').tr('_', '.'))
     end
 
     # @param name [String] a gem name
@@ -46,12 +115,80 @@ module Outdated
       JSON.parse(body).fetch('version').to_s
     end
 
+    # When the oldest release of a gem that is newer than +version+ was published.
+    #
+    # @param name [String] a gem name
+    # @param version [String] a release of the gem
+    # @return [Time, nil] nil when no release is newer
+    sig { params(name: String, version: String).returns(T.nilable(Time)) }
+    def self.gem_released_after(name, version)
+      body = Net::HTTP.get(URI("https://rubygems.org/api/v1/versions/#{name}.json")).to_s
+      releases = JSON.parse(body).reject { |release| release.fetch('prerelease') }
+      oldest_after(releases.to_h { |release| release.fetch_values('number', 'created_at') }, version)
+    end
+
     # @param name [String] a Python package name
     # @return [String] the newest release of the package on PyPI
     sig { params(name: String).returns(String) }
     def self.pypi(name)
       body = Net::HTTP.get(URI("https://pypi.org/pypi/#{name}/json")).to_s
       JSON.parse(body).fetch('info').fetch('version').to_s
+    end
+
+    # When the oldest release of a Python package that is newer than +version+ was published.
+    #
+    # @param name [String] a Python package name
+    # @param version [String] a release of the package
+    # @return [Time, nil] nil when no release is newer
+    sig { params(name: String, version: String).returns(T.nilable(Time)) }
+    def self.pypi_released_after(name, version)
+      body = Net::HTTP.get(URI("https://pypi.org/pypi/#{name}/json")).to_s
+      uploads = JSON.parse(body).fetch('releases').transform_values { |files| files.dig(0, 'upload_time_iso_8601') }
+      oldest_after(uploads.compact.select { |number, _| Gem::Version.correct?(number) }, version)
+    end
+
+    # @param dates [Hash{String => String}] the publication date of every release, by version
+    # @param version [String] a release
+    # @return [Time, nil] when the oldest release that is newer than +version+ was published; nil when none is
+    sig { params(dates: T::Hash[String, String], version: String).returns(T.nilable(Time)) }
+    def self.oldest_after(dates, version)
+      floor = version(version)
+      newer = dates.select { |number, _| version(number) > floor }
+      newer.values.map { |date| Time.iso8601(date) }
+        .min
+    end
+
+    # @param name [String] a gem name
+    # @param version [String] a release of the gem
+    # @return [Proc] gives the time the oldest release of the gem that is newer than +version+ was published
+    sig { params(name: String, version: String).returns(T.proc.returns(T.nilable(Time))) }
+    def self.gem_age(name, version)
+      -> { gem_released_after(name, version) }
+    end
+
+    # @param repository [String] +owner/name+
+    # @param tag [String] a release tag of the repository
+    # @return [Proc] gives the time the oldest release tag that is newer than +tag+ was published
+    sig { params(repository: String, tag: String).returns(T.proc.returns(T.nilable(Time))) }
+    def self.tag_age(repository, tag)
+      floor = version(tag)
+      -> { tag_released(repository) { |release| release > floor } }
+    end
+
+    # When the oldest of the release tags of a GitHub repository that the block selects was published.
+    #
+    # @param repository [String] +owner/name+
+    # @yieldparam release [Gem::Version] the version of a release tag
+    # @yieldreturn [Boolean] whether the release counts
+    # @return [Time, nil] nil when the block selects none
+    sig do
+      params(repository: String, _block: T.proc.params(release: Gem::Version).returns(T::Boolean))
+        .returns(T.nilable(Time))
+    end
+    def self.tag_released(repository, &_block)
+      selected = tags(repository).select { |tag, _| yield(version(tag)) }
+      selected.map { |tag, commit| Outdated::GitHub.released(repository, tag, commit) }
+        .min
     end
 
     # @return [Array<Gem::Version>] every Ruby release
@@ -98,9 +235,29 @@ module Outdated
   class Report
     extend T::Sig
 
-    sig { void }
-    def initialize
+    # The seconds of a day.
+    DAY = 86_400
+    private_constant :DAY
+
+    # The days a newer release may be public before what is behind it counts as outdated: the cooldown of
+    # .github/dependabot.yml, which is the same for every ecosystem, and none in the strict run.
+    #
+    # @return [Integer]
+    sig { returns(Integer) }
+    def self.cooldown
+      return 0 if Outdated::STRICT
+
+      days = File.read(File.join(Outdated::ROOT, '.github', 'dependabot.yml')).scan(/^ *default-days: *(\d+) *$/)
+      days.uniq!
+      abort('.github/dependabot.yml must set the same cooldown default-days for every ecosystem') unless days.one?
+      Integer(days.join)
+    end
+
+    # @param cooldown [Integer] the days a newer release may be public before what is behind it is a problem
+    sig { params(cooldown: Integer).void }
+    def initialize(cooldown)
       @problems = T.let([], T::Array[String])
+      @cooldown = cooldown
     end
 
     # Prints what was checked.
@@ -121,16 +278,46 @@ module Outdated
       @problems << message
     end
 
-    # Prints a comparison with the newest release, and records a problem unless +current+ is +newest+.
+    # Prints a comparison with the newest release, and records a problem unless +current+ is +newest+, or every
+    # release that +current+ is behind is still in its cooldown.
     #
     # @param subject [String] what is compared
     # @param current [String] its version
     # @param newest [String] the newest release
+    # @yieldreturn [Time, nil] when the oldest release that +current+ is behind was published, if that is known
     # @return [void]
-    sig { params(subject: String, current: String, newest: String).void }
-    def compare(subject, current, newest)
+    sig do
+      params(subject: String, current: String, newest: String, released: T.nilable(T.proc.returns(T.nilable(Time))))
+        .void
+    end
+    def compare(subject, current, newest, &released)
       checked("#{subject}: #{current} (newest #{newest})")
-      problem("OUTDATED: #{subject} #{current} -> #{newest}") unless current == newest
+      return if current == newest
+
+      behind("#{subject} #{current} -> #{newest}", released)
+    end
+
+    # Compares a release of a gem with the newest one on rubygems.org.
+    #
+    # @param subject [String] what is compared
+    # @param name [String] the gem
+    # @param version [String] its release
+    # @return [void]
+    sig { params(subject: String, name: String, version: String).void }
+    def compare_gem(subject, name, version)
+      compare(subject, version, Outdated::Upstream.gem(name), &Outdated::Upstream.gem_age(name, version))
+    end
+
+    # Records what is behind a newer release as a problem, unless that release is still in its cooldown.
+    #
+    # @param change [String] what is behind, and the release it is behind
+    # @param released [Proc, nil] gives the time the oldest newer release was published, if that is known
+    # @return [void]
+    sig { params(change: String, released: T.nilable(T.proc.returns(T.nilable(Time)))).void }
+    def behind(change, released)
+      return problem("OUTDATED: #{change}") unless @cooldown.positive? && cooling?(released&.call)
+
+      checked("COOLDOWN (public for less than #{@cooldown} days): #{change}")
     end
 
     # Prints every problem.
@@ -140,6 +327,15 @@ module Outdated
     def passed?
       @problems.each { |message| warn(message) }
       @problems.empty?
+    end
+
+    private
+
+    # @param released [Time, nil] when a release was published, if that is known
+    # @return [Boolean] whether the release is known to be younger than the cooldown
+    sig { params(released: T.nilable(Time)).returns(T::Boolean) }
+    def cooling?(released)
+      released ? Time.now - released < @cooldown * DAY : false
     end
   end
 
@@ -192,7 +388,7 @@ module Outdated
     def check
       check_bundle
       [['rubygems-update', Gem::VERSION], ['bundler', Bundler::VERSION]].each do |name, installed|
-        @report.compare(name, installed, Outdated::Upstream.gem(name))
+        @report.compare_gem(name, name, installed)
       end
     end
 
@@ -214,7 +410,9 @@ module Outdated
     # @return [void]
     sig { params(name: String, newest: String, installed: String).void }
     def check_gem(name, newest, installed)
-      @report.compare("gem #{name} (installed #{installed}), held at", @holds.dig(name, 'newest').to_s, newest)
+      held = @holds.dig(name, 'newest')&.to_s
+      age = Outdated::Upstream.gem_age(name, held || installed)
+      @report.compare("gem #{name} (installed #{installed}), held at", held.to_s, newest, &age)
     end
   end
 
@@ -257,7 +455,8 @@ module Outdated
     sig { void }
     def check_current
       current = File.read(File.join(Outdated::ROOT, '.ruby-version')).strip
-      @report.compare('Ruby in .ruby-version', current, @releases.max.to_s)
+      age = Outdated::Upstream.tag_age('ruby/ruby', current)
+      @report.compare('Ruby in .ruby-version', current, @releases.max.to_s, &age)
     end
 
     # Every Ruby a workflow names is the newest release of its series.
@@ -267,11 +466,32 @@ module Outdated
     # @return [void]
     sig { params(name: String, text: String).void }
     def check_workflow(name, text)
-      text.scan(/^ *(?:- |ruby-version: )(\d+\.\d+\.\d+)$/).uniq.each do |(ruby)|
-        newest = newest_of_series(Outdated::Upstream.version(ruby.to_s))
-        unless ruby == newest.to_s
-          @report.problem("OUTDATED: Ruby #{ruby} in #{name} (newest of its series: #{newest})")
-        end
+      rubies = text.scan(/^ *(?:- |ruby-version: )(\d+\.\d+\.\d+)$/).flatten - required_rubies(name)
+      rubies.uniq.each { |ruby| check_series(name, Outdated::Upstream.version(ruby.to_s)) }
+    end
+
+    # The Rubies of a workflow that stay as they are while a required status check is named after them.
+    #
+    # @param name [String] the workflow file
+    # @return [Array<String>]
+    sig { params(name: String).returns(T::Array[String]) }
+    def required_rubies(name)
+      @holds.values.filter_map do |hold|
+        repository, workflow, version = hold.values_at('required_by', 'workflow', 'version')
+        version.to_s if repository && workflow.to_s.end_with?(name)
+      end
+    end
+
+    # A Ruby that a workflow names is the newest release of its series.
+    #
+    # @param name [String] the workflow file
+    # @param ruby [Gem::Version] a Ruby it names
+    # @return [void]
+    sig { params(name: String, ruby: Gem::Version).void }
+    def check_series(name, ruby)
+      following = ruby.bump
+      @report.compare("Ruby of its series in #{name}", ruby.to_s, newest_of_series(ruby).to_s) do
+        Outdated::Upstream.tag_released('ruby/ruby') { |release| release > ruby && release < following }
       end
     end
 
@@ -284,7 +504,8 @@ module Outdated
         .max
     end
 
-    # A job that runs on another Ruby than .ruby-version still does, as its hold says.
+    # A job that runs on another Ruby than .ruby-version still does, as its hold says, and a hold for a required
+    # status check is still needed.
     #
     # @param job [String]
     # @param hold [Hash]
@@ -293,8 +514,48 @@ module Outdated
     def check_hold(job, hold)
       workflow, version = hold.fetch_values('workflow', 'version').map(&:to_s)
       @report.checked("Ruby hold #{job}: #{version} (#{workflow})")
-      pinned = @workflows.fetch(File.basename(workflow.to_s), '').include?("ruby-version: #{version}\n")
+      pinned = @workflows.fetch(File.basename(workflow.to_s), '').match?(/(?:ruby-version:|-) #{version}\n/)
       @report.problem("RUBY HOLD #{job}: #{workflow} does not run Ruby #{version}") unless pinned
+      check_requirement(job, hold['required_by'])
+    end
+
+    # A hold for a job whose name a ruleset requires as a status check is needed while the ruleset does.
+    #
+    # @param job [String] the name of the job, which is the name of the status check
+    # @param repository [Object] the repository (+owner/name+) whose ruleset requires it, nil for any other hold
+    # @return [void]
+    sig { params(job: String, repository: T.nilable(Object)).void }
+    def check_requirement(job, repository)
+      return unless repository
+      return if Outdated::GitHub.required_checks(repository.to_s).include?(job)
+
+      @report.problem("STALE HOLD (#{repository} no longer requires the check): #{job}")
+    end
+  end
+
+  # A release tag of a GitHub repository that something is pinned to, with or without the commit of the tag.
+  class Pin
+    extend T::Sig
+
+    # @param repository [String] +owner/name+
+    # @param tag [String] the release tag that is pinned
+    # @param commit [String, nil] the commit that is pinned, when the pin names one
+    sig { params(repository: String, tag: String, commit: T.nilable(String)).void }
+    def initialize(repository, tag, commit = nil)
+      @repository = repository
+      @tag = tag
+      @pinned = T.let([tag, commit].compact, T::Array[String])
+    end
+
+    # The pin is the newest release tag of its repository (and the commit of that tag, when it names one).
+    #
+    # @param subject [String] what is pinned
+    # @param report [Report]
+    # @return [void]
+    sig { params(subject: String, report: Outdated::Report).void }
+    def check(subject, report)
+      newest = Outdated::Upstream.tag(@repository).first(@pinned.size)
+      report.compare(subject, @pinned.join(' '), newest.join(' '), &Outdated::Upstream.tag_age(@repository, @tag))
     end
   end
 
@@ -340,7 +601,64 @@ module Outdated
     sig { params(name: String, pin: T::Array[String]).void }
     def action(name, pin)
       repository, commit, tag = pin
-      @report.compare("#{name}: #{repository}", "#{tag} #{commit}", Outdated::Upstream.tag(repository.to_s).join(' '))
+      Outdated::Pin.new(repository.to_s, tag.to_s, commit).check("#{name}: #{repository}", @report)
+    end
+  end
+
+  # The Python of the linters (.python-version): the newest minor release of CPython, or the one its hold names.
+  class Python
+    extend T::Sig
+
+    # The repository whose release tags are the releases of CPython.
+    REPOSITORY = 'python/cpython'
+    private_constant :REPOSITORY
+
+    # @param hold [Hash, nil] the Python hold, if there is one
+    # @param report [Report]
+    sig { params(hold: T.nilable(T::Hash[String, Object]), report: Outdated::Report).void }
+    def initialize(hold, report)
+      @hold = hold
+      @report = report
+      @current = T.let(File.read(File.join(Outdated::ROOT, '.python-version')).strip, String)
+    end
+
+    # Runs the checks.
+    #
+    # @return [void]
+    sig { void }
+    def check
+      hold = @hold
+      return check_newest unless hold
+
+      @report.compare('Python in .python-version, held at', @current, hold.fetch('version').to_s)
+      Hash.try_convert(hold.fetch('until_newer_than')).to_h.each { |name, version| waits(name.to_s, version.to_s) }
+    end
+
+    private
+
+    # The Python is the newest minor release of CPython.
+    #
+    # @return [void]
+    sig { void }
+    def check_newest
+      newest = Outdated::Upstream.version(Outdated::Upstream.tag(REPOSITORY).first)
+      following = Outdated::Upstream.version("#{@current}.0").bump
+      @report.compare('Python in .python-version', @current, newest.segments.first(2).join('.')) do
+        Outdated::Upstream.tag_released(REPOSITORY) { |release| release >= following }
+      end
+    end
+
+    # The hold is re-examined as soon as a package it waits for has a new release on PyPI.
+    #
+    # @param name [String] a Python package the hold waits for
+    # @param version [String] the release of the package that the hold was checked against
+    # @return [void]
+    sig { params(name: String, version: String).void }
+    def waits(name, version)
+      waited = "#{name} on PyPI, which the Python hold waits for"
+      @report.compare(waited, version, Outdated::Upstream.pypi(name)) do
+        Outdated::Upstream.pypi_released_after(name, version)
+      end
     end
   end
 
@@ -349,7 +667,7 @@ module Outdated
   # @return [Boolean] whether nothing is outdated
   sig { returns(T::Boolean) }
   def self.passed?
-    report = Outdated::Report.new
+    report = Outdated::Report.new(Outdated::Report.cooldown)
     check(report)
     report.passed?
   end
@@ -365,25 +683,6 @@ module Outdated
     check_releases(report)
   end
 
-  # The Python of the linters is the one its hold names, and the hold is re-examined as soon as the package it waits
-  # for has a new release on PyPI.
-  #
-  # @param report [Report]
-  # @return [void]
-  # @param hold [Hash] the Python hold
-  sig { params(hold: T::Hash[String, Object], report: Outdated::Report).void }
-  def self.check_python(hold, report)
-    current = File.read(File.join(Outdated::ROOT, '.python-version')).strip
-    report.compare('Python in .python-version, held at', current, hold.fetch('version').to_s)
-    Hash.try_convert(hold.fetch('until_newer_than')).to_h.each do |name, version|
-      report.compare(
-        "#{name} on PyPI, which the Python hold waits for",
-        version.to_s,
-        Outdated::Upstream.pypi(name.to_s)
-      )
-    end
-  end
-
   # Every release binary of tools/releases.txt is the newest release of its tool.
   #
   # @param report [Report]
@@ -392,10 +691,18 @@ module Outdated
   def self.check_releases(report)
     listing, status = Open3.capture2(File.join(Outdated::ROOT, 'script', 'install_tools.sh'), '--list')
     abort('script/install_tools.sh --list failed') unless status.success?
-    listing.lines.each do |line|
-      tool, version, repository = line.split
-      report.compare("tools/releases.txt: #{tool}", "v#{version}", Outdated::Upstream.tag(repository.to_s).first)
-    end
+    listing.lines.each { |line| check_release(line.split.map(&:to_s), report) }
+  end
+
+  # A release binary of tools/releases.txt is the newest release of its tool.
+  #
+  # @param pin [Array(String, String, String)] the tool, its version and its repository
+  # @param report [Report]
+  # @return [void]
+  sig { params(pin: T::Array[String], report: Outdated::Report).void }
+  def self.check_release(pin, report)
+    tool, version, repository = pin
+    Outdated::Pin.new(repository.to_s, "v#{version}").check("tools/releases.txt: #{tool}", report)
   end
 
   # Checks the gems and the Rubies against their holds, and every hold that waits for a release.
@@ -407,19 +714,22 @@ module Outdated
     gem_holds, ruby_holds, python_hold = holds
     Outdated::Gems.new(gem_holds, report).check
     Outdated::Rubies.new(ruby_holds, workflows, report).check
-    check_python(python_hold, report)
+    Outdated::Python.new(python_hold, report).check
     holds_until([*gem_holds, *ruby_holds], report)
   end
 
-  # @return [Array(Hash, Hash, Hash)] the gem holds, the Ruby holds and the Python hold
+  # @return [Array(Hash, Hash, (Hash, nil))] the gem holds, the Ruby holds and the Python hold, if there is one
   sig do
     returns(
-      [T::Hash[String, T::Hash[String, Object]], T::Hash[String, T::Hash[String, Object]], T::Hash[String, Object]]
+      [
+        T::Hash[String, T::Hash[String, Object]],
+        T::Hash[String, T::Hash[String, Object]],
+        T.nilable(T::Hash[String, Object])
+      ]
     )
   end
   def self.holds
-    YAML.safe_load_file(File.join(Outdated::ROOT, 'script', 'outdated_holds.yml'))
-      .fetch_values('gems', 'ruby', 'python')
+    YAML.safe_load_file(File.join(Outdated::ROOT, 'script', 'outdated_holds.yml')).values_at('gems', 'ruby', 'python')
   end
 
   # @return [Hash{String => String}] the text of every workflow, by file name
@@ -459,7 +769,7 @@ module Outdated
   sig { params(held: String, hold: T::Hash[String, Object], report: Outdated::Report).void }
   def self.held_until(held, hold, report)
     Hash.try_convert(hold.fetch('until_newer_than', {})).to_h.each do |name, version|
-      report.compare("#{name}, which hold #{held} waits for", version.to_s, Outdated::Upstream.gem(name.to_s))
+      report.compare_gem("#{name}, which hold #{held} waits for", name.to_s, version.to_s)
     end
   end
 end

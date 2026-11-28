@@ -7,6 +7,24 @@
 class Parser::Source::Comment
   sig { returns(String) }
   def text; end
+
+  sig { returns(Parser::Source::Map) }
+  def loc; end
+end
+
+class Parser::Source::Map
+  sig { returns(Parser::Source::Range) }
+  def expression; end
+end
+
+class Parser::Source::Range
+  # An empty range at the beginning of this one.
+  sig { returns(Parser::Source::Range) }
+  def begin; end
+
+  # A range whose ends are moved by the given numbers of characters.
+  sig { params(begin_pos: Integer, end_pos: Integer).returns(Parser::Source::Range) }
+  def adjust(begin_pos: 0, end_pos: 0); end
 end
 
 class RuboCop::AST::ProcessedSource
@@ -15,18 +33,31 @@ class RuboCop::AST::ProcessedSource
 end
 
 class RuboCop::Cop::Base
+  sig { params(config: T.nilable(RuboCop::Config), options: T.nilable(T::Hash[Symbol, T.anything])).void }
+  def initialize(config = nil, options = nil); end
+
+  # The name of the cop with its department (+AI/AdverbSpam+).
+  sig { returns(String) }
+  def cop_name; end
+
   sig { returns(RuboCop::AST::ProcessedSource) }
   def processed_source; end
 
+  # The settings of the cop, whose values are YAML values (scalars, arrays and hashes).
+  sig { returns(T::Hash[String, Object]) }
+  def cop_config; end
+
+  # The options are +message:+ (a String) and +severity:+ (a Symbol). They are declared together because
+  # rubocop-md, a development dependency, wraps the method in one that takes +**options+, and that is the
+  # definition Tapioca finds.
   sig do
     params(
       node_or_range: T.any(Parser::Source::Comment, Parser::Source::Range, RuboCop::AST::Node),
-      message: T.nilable(String),
-      severity: T.nilable(Symbol),
+      options: T.nilable(T.any(String, Symbol)),
       block: T.nilable(T.proc.params(corrector: RuboCop::Cop::Corrector).void)
     ).void
   end
-  def add_offense(node_or_range, message: nil, severity: nil, &block); end
+  def add_offense(node_or_range, **options, &block); end
 end
 
 class RuboCop::Cop::Corrector < ::Parser::Source::TreeRewriter
@@ -36,6 +67,12 @@ class RuboCop::Cop::Corrector < ::Parser::Source::TreeRewriter
       .returns(T.self_type)
   end
   def replace(range, content); end
+
+  # Inherited from Parser::Source::TreeRewriter; RuboCop's corrector also accepts nodes and comments.
+  sig do
+    params(range: T.any(Parser::Source::Comment, Parser::Source::Range, RuboCop::AST::Node)).returns(T.self_type)
+  end
+  def remove(range); end
 end
 
 class RuboCop::Config

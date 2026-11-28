@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -36,15 +36,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # RubyGems itself prints Ruby warnings while setup-ruby installs it, so it runs without them.
+      # Nothing floats in the job that signs and publishes: RubyGems is the one that ships with the Ruby of
+      # .ruby-version (`default`: no rubygems-update is downloaded), and Bundler the one Gemfile.lock names
+      # (BUNDLED WITH), not whatever is newest at the moment of the release. RubyGems itself prints Ruby warnings
+      # while setup-ruby installs Bundler, so it runs without them.
       - env:
           RUBYOPT: ""
-        uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
-          bundler: latest
+          bundler: Gemfile.lock
           bundler-cache: false
           ruby-version: .ruby-version
-          rubygems: latest
+          rubygems: default
       - name: Check the Ruby version
         run: script/check_ruby.sh
 
@@ -74,17 +77,33 @@ jobs:
       - name: Verify the built gem is signed
         run: gem spec "rubocop-ai-${VERSION}.gem" cert_chain | grep -q 'BEGIN CERTIFICATE'
 
+      # The gem is published first: a GitHub release must never announce a gem that RubyGems does not have. Both
+      # steps can be run again after a failure: a version that RubyGems already has is not pushed a second time
+      # (RubyGems refuses that), and an existing GitHub release only gets the gem attached again.
+      # Pinned to the release commit (credential-handling step; never track a mutable ref here).
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+
+      # When an earlier attempt already pushed this version, the gem that RubyGems serves replaces the one built
+      # by this attempt: the GitHub release must carry the very file that was published, and a gem that is built
+      # again is not that file (its archive and its signature carry the time of the build).
+      - name: Publish the gem to RubyGems (unless an earlier attempt already did)
+        run: |
+          gem="rubocop-ai-${VERSION}.gem"
+          published="https://rubygems.org/downloads/${gem}"
+          curl --fail --silent --location --output published.gem "${published}" || exec gem push "${gem}"
+          mv published.gem "${gem}"
+
+      # A new release is created with the gem, so it is never public without it; an existing one (an earlier
+      # attempt created it) gets the gem attached again.
       - env:
           GH_TOKEN: ${{ github.token }}
-        name: Create the GitHub release
-        run: >-
-          gh release create "${GITHUB_REF_NAME}" "rubocop-ai-${VERSION}.gem" --generate-notes
-          --title "${GITHUB_REF_NAME}"
-
-      # Pinned to the release commit (credential-handling step; never track a mutable ref here).
-      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
-
-      - run: gem push "rubocop-ai-${VERSION}.gem"
+        name: Create the GitHub release with the gem (or attach the gem to the existing release)
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gem="rubocop-ai-${VERSION}.gem"
+          create=(gh release create "${tag}" "${gem}" --generate-notes --title "${tag}")
+          gh release view "${tag}" > /dev/null 2>&1 || exec "${create[@]}"
+          gh release upload "${tag}" "${gem}" --clobber
     timeout-minutes: 15
 
   # Gate the release on the verification suite, so that a broken tagged commit can never ship.
@@ -95,7 +114,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             api.github.com:443
@@ -110,13 +129,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No dependency cache in the release pipeline: a poisoned cache must never reach a published gem.
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      # No dependency cache in the release pipeline: a poisoned cache must never reach a published gem. RubyGems
+      # and Bundler are the same, fixed ones as in the publishing job (see there).
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
-          bundler: latest
+          bundler: Gemfile.lock
           bundler-cache: false
           ruby-version: .ruby-version
-          rubygems: latest
+          rubygems: default
       - name: Check the Ruby version
         run: script/check_ruby.sh
       - run: bundle install --jobs 4 --retry 3
@@ -133,7 +153,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -162,7 +182,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443

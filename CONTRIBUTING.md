@@ -43,7 +43,7 @@ A check fails when its command fails, and when its output holds a single warning
 | `audit`        | bundler-audit: no dependency with a known vulnerability                                          |
 | `package`      | `gem build --strict`, then the gem installs into an empty `GEM_HOME` and loads without a warning |
 | `mutant`       | mutation testing: every mutation is killed (see `.mutant.yml`)                                   |
-| `outdated`     | gems, Ruby, actions and tools at their newest release, except `script/outdated_holds.yml`        |
+| `outdated`     | gems, Ruby, Python, actions and tools at their newest release (see below for the cooldown)       |
 | `scorecard`    | OpenSSF Scorecard of 3 or more for every gem and action, except `script/scorecard_allowlist.yml` |
 | `markdown`     | rumdl, every rule (`.rumdl.toml`)                                                                |
 | `yaml`         | `yamllint --strict`, every rule (`.yamllint.yaml`)                                               |
@@ -59,8 +59,25 @@ CI also runs dependency review (pull requests; any vulnerability, of any severit
 GitHub Actions, `security-extended` and `security-and-quality`) and the OpenSSF Scorecard. Every workflow ends with a
 "Warning gate" job (`script/warning_gate.sh`) that fails the run when the log of any of its jobs holds a warning.
 
+`outdated` and `scorecard` compare the repository with what upstream publishes at that moment, so their results
+can change without any commit here. Both are required checks of every pull request, so both are built not to fail
+an unrelated change:
+
+- `outdated` honors the Dependabot cooldown (one week, `.github/dependabot.yml`): something is outdated only once a
+  release that it is behind has been public for that long, and a younger release is reported as `COOLDOWN` without
+  failing. It needs the release dates, which come from RubyGems, PyPI and the GitHub API (set `GH_TOKEN`, or the
+  anonymous rate limit of the API applies; `GH_TOKEN="$(gh auth token)" script/check outdated`).
+- `scorecard` fails for a dependency that scores below 3 or has no Scorecard (no GitHub repository, or one that
+  Scorecard has not scored), unless `script/scorecard_allowlist.yml` records it: `reviewed_score: null` for a
+  dependency without a Scorecard, the score for one that was reviewed at a low score. The Scorecard API does not
+  always return the result of a repository it has scored, so "no result" is asked again before it fails, and an
+  entry stands while there is no result. An entry that is no longer needed is reported, not failed.
+- The strict runs have no such tolerance (`UPSTREAM_STRICT=true`): `.github/workflows/outdated.yml`, weekly and on
+  demand, fails for every newer release from the day it is public, and the weekly Security workflow fails for an
+  allowance that is no longer needed. A failed strict run is the reminder to update; nothing else is blocked by it.
+
 Mutant requires the `parser` gem, which only has a grammar for Ruby 3.3: on newer Rubies it prints warnings. Run
-`script/check mutant` on Ruby 3.3.13, as CI does; the hold and its exact upstream reason are recorded in
+`script/check mutant` on Ruby 3.3.14, as CI does; the hold and its exact upstream reason are recorded in
 `script/outdated_holds.yml`, and `rake outdated` fails once a newer mutant or parser release makes it worth
 re-checking. While iterating, run one subject at a time, e.g. `bundle exec mutant run 'RuboCop::Cop::AI::AdverbSpam*'`.
 
@@ -80,6 +97,11 @@ re-checking. While iterating, run one subject at a time, e.g. `bundle exec mutan
   workflows name, each the newest patch of its minor), every GitHub Action (pinned to a commit SHA) and every tool of
   `tools/` is at its newest release. Anything that cannot be is listed in `script/outdated_holds.yml` with the
   upstream reason; `rake outdated` fails for anything else that is outdated and for a hold that is no longer needed.
+  The Rubies of the RSpec matrix are held too while the ruleset of `main` requires status checks named after them
+  (`RSpec (Ruby 3.3.13)`): add the new names to the ruleset first, then update the matrix and remove the holds.
+  The release workflow is the exception for RubyGems and Bundler: it uses the RubyGems that ships with the Ruby of
+  `.ruby-version` and the Bundler of `Gemfile.lock`, so that nothing unpinned runs in the job that signs and
+  publishes.
 - `lib/` is `# typed: strong`. Type the RuboCop APIs it calls in `sorbet/rbi/shims/rubocop.rbi` rather than loosening
   the typed sigil. The example files of the specs are `# typed: false`: the RSpec DSL cannot be typed without
   `T.bind`; every other Ruby file is `# typed: strict`.
