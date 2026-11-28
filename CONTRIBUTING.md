@@ -97,6 +97,8 @@ re-checking. While iterating, run one subject at a time, e.g. `bundle exec mutan
   workflows name, each the newest patch of its minor), every GitHub Action (pinned to a commit SHA) and every tool of
   `tools/` is at its newest release. Anything that cannot be is listed in `script/outdated_holds.yml` with the
   upstream reason; `rake outdated` fails for anything else that is outdated and for a hold that is no longer needed.
+  The Rubies of the RSpec matrix are held too while the ruleset of `main` requires status checks named after them
+  (`RSpec (Ruby 3.3.13)`): add the new names to the ruleset first, then update the matrix and remove the holds.
   The release workflow is the exception for RubyGems and Bundler: it uses the RubyGems that ships with the Ruby of
   `.ruby-version` and the Bundler of `Gemfile.lock`, so that nothing unpinned runs in the job that signs and
   publishes.

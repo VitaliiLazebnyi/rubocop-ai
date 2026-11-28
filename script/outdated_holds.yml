@@ -18,7 +18,25 @@ gems:
 
 # Jobs that run on a Ruby other than the newest one (.ruby-version). Every other Ruby that CI names is the newest
 # patch release of a supported minor version (the test matrix covers each of them).
+#
+# The three `RSpec (Ruby x.y.z)` holds are not upstream's: the ruleset of `main` requires status checks by exactly
+# these names, and a pull request cannot change the ruleset, so a pull request that renames the jobs can never be
+# merged. To end them: add the new names to the required checks of the ruleset, update the matrix of ci.yml and
+# remove the holds in one pull request, then drop the old names from the ruleset. `rake outdated` reads the
+# ruleset (`required_by`) and fails a hold as stale once its name is no longer required.
 ruby:
+  RSpec (Ruby 3.3.13):
+    required_by: VitaliiLazebnyi/rubocop-ai
+    version: 3.3.13
+    workflow: .github/workflows/ci.yml
+  RSpec (Ruby 3.4.12):
+    required_by: VitaliiLazebnyi/rubocop-ai
+    version: 3.4.12
+    workflow: .github/workflows/ci.yml
+  RSpec (Ruby 4.0.9):
+    required_by: VitaliiLazebnyi/rubocop-ai
+    version: 4.0.9
+    workflow: .github/workflows/ci.yml
   mutant:
     reason: >-
       mutant 0.17.1 (the newest release) requires `parser/current` unconditionally (lib/mutant.rb:35), and

@@ -229,10 +229,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # HOLD (script/outdated_holds.yml): the ruleset of main requires the checks `RSpec (Ruby 3.3.13)`,
+        # `RSpec (Ruby 3.4.12)` and `RSpec (Ruby 4.0.9)` by name, so these stay until the ruleset names the
+        # newest patch releases (3.3.14, 3.4.13, 4.0.10).
         ruby:
-          - 3.3.14
-          - 3.4.13
-          - 4.0.10
+          - 3.3.13
+          - 3.4.12
+          - 4.0.9
     timeout-minutes: 15
 
   # The lower bound of the RuboCop dependency is tested, not assumed (see gemfiles/oldest.gemfile).

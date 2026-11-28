@@ -59,6 +59,15 @@ module Outdated
       Net::HTTP::Get.new(uri, token.empty? ? {} : { Authorization: "Bearer #{token}" })
     end
 
+    # @param repository [String] +owner/name+
+    # @return [Array<String>] the names of the status checks that the rules of its main branch require
+    sig { params(repository: String).returns(T::Array[String]) }
+    def self.required_checks(repository)
+      rules = get("repos/#{repository}/rules/branches/main") or abort("#{repository} has no rules for main")
+      checks = JSON.parse(rules).flat_map { |rule| rule.dig('parameters', 'required_status_checks').to_a }
+      checks.map { |check| check.fetch('context').to_s }
+    end
+
     # When a release tag was published: the publication of its GitHub release, or, for a tag without one, the
     # date of the commit it points to.
     #
@@ -457,8 +466,19 @@ module Outdated
     # @return [void]
     sig { params(name: String, text: String).void }
     def check_workflow(name, text)
-      text.scan(/^ *(?:- |ruby-version: )(\d+\.\d+\.\d+)$/).uniq.each do |(ruby)|
-        check_series(name, Outdated::Upstream.version(ruby.to_s))
+      rubies = text.scan(/^ *(?:- |ruby-version: )(\d+\.\d+\.\d+)$/).flatten - required_rubies(name)
+      rubies.uniq.each { |ruby| check_series(name, Outdated::Upstream.version(ruby.to_s)) }
+    end
+
+    # The Rubies of a workflow that stay as they are while a required status check is named after them.
+    #
+    # @param name [String] the workflow file
+    # @return [Array<String>]
+    sig { params(name: String).returns(T::Array[String]) }
+    def required_rubies(name)
+      @holds.values.filter_map do |hold|
+        repository, workflow, version = hold.values_at('required_by', 'workflow', 'version')
+        version.to_s if repository && workflow.to_s.end_with?(name)
       end
     end
 
@@ -484,7 +504,8 @@ module Outdated
         .max
     end
 
-    # A job that runs on another Ruby than .ruby-version still does, as its hold says.
+    # A job that runs on another Ruby than .ruby-version still does, as its hold says, and a hold for a required
+    # status check is still needed.
     #
     # @param job [String]
     # @param hold [Hash]
@@ -493,8 +514,22 @@ module Outdated
     def check_hold(job, hold)
       workflow, version = hold.fetch_values('workflow', 'version').map(&:to_s)
       @report.checked("Ruby hold #{job}: #{version} (#{workflow})")
-      pinned = @workflows.fetch(File.basename(workflow.to_s), '').include?("ruby-version: #{version}\n")
+      pinned = @workflows.fetch(File.basename(workflow.to_s), '').match?(/(?:ruby-version:|-) #{version}\n/)
       @report.problem("RUBY HOLD #{job}: #{workflow} does not run Ruby #{version}") unless pinned
+      check_requirement(job, hold['required_by'])
+    end
+
+    # A hold for a job whose name a ruleset requires as a status check is needed while the ruleset does.
+    #
+    # @param job [String] the name of the job, which is the name of the status check
+    # @param repository [Object] the repository (+owner/name+) whose ruleset requires it, nil for any other hold
+    # @return [void]
+    sig { params(job: String, repository: T.nilable(Object)).void }
+    def check_requirement(job, repository)
+      return unless repository
+      return if Outdated::GitHub.required_checks(repository.to_s).include?(job)
+
+      @report.problem("STALE HOLD (#{repository} no longer requires the check): #{job}")
     end
   end
 
