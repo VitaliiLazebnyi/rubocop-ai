@@ -50,7 +50,7 @@ RSpec.describe(RuboCop::AI) do
           - rubocop-rspec
           - rubocop-sorbet
           - rubocop-thread_safety
-        require: [rubocop-ai]
+          - rubocop-ai
         AllCops:
           NewCops: enable
           SuggestExtensions: false

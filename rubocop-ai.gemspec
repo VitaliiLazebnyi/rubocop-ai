@@ -23,6 +23,8 @@ Gem::Specification.new do |spec|
   spec.metadata['source_code_uri'] = spec.homepage
   spec.metadata['changelog_uri'] = "#{spec.homepage}/blob/main/CHANGELOG.md"
   spec.metadata['rubygems_mfa_required'] = 'true'
+  # The class RuboCop 1.72 or newer loads for `plugins: rubocop-ai`.
+  spec.metadata['default_lint_roller_plugin'] = 'RuboCop::AI::Plugin'
 
   # Code signing: the gem is signed only when the private key is present and not empty
   # (an unset CI secret leaves an empty file behind).
@@ -39,6 +41,8 @@ Gem::Specification.new do |spec|
   # Core runtime dependencies.
   # RuboCop 1.56 is the oldest release CI runs the suite against (gemfiles/oldest.gemfile): older releases load
   # base64 from the standard library, which Ruby warns about on 3.3 and no longer ships as a default gem from 3.4.
+  # The plugin API of RuboCop 1.72 or newer, which depends on it itself; older releases only need it to load the gem.
+  spec.add_dependency('lint_roller', '~> 1.1')
   spec.add_dependency('rubocop', '>= 1.56')
   spec.add_dependency('sorbet-runtime', '>= 0.5')
 

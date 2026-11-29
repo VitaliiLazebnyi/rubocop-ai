@@ -2,6 +2,7 @@ PATH
   remote: .
   specs:
     rubocop-ai (0.2.1)
+      lint_roller (~> 1.1)
       rubocop (>= 1.56)
       sorbet-runtime (>= 0.5)
 

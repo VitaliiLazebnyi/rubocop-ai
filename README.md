@@ -18,12 +18,18 @@ And then execute `bundle install`. Ruby 3.3 or newer and RuboCop 1.56 or newer a
 You need to tell RuboCop to load the extension. Configure your `.rubocop.yml`:
 
 ```yaml
-require:
+plugins:
   - rubocop-ai
 ```
 
-Now you can run `rubocop` and it will automatically apply the loaded cops, including `AI/AdverbSpam`. The extension
-is loaded with `require:`; listing it under `plugins:` is not supported yet.
+Now you can run `rubocop` and it will automatically apply the loaded cops, including `AI/AdverbSpam`.
+
+RuboCop older than 1.72 has no `plugins:` setting; load the extension with `require:` there:
+
+```yaml
+require:
+  - rubocop-ai
+```
 
 ### AI/AdverbSpam
 
