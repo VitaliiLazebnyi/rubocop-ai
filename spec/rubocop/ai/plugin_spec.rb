@@ -18,13 +18,14 @@ RSpec.describe(RuboCop::AI::Plugin) do
       }
     end
 
+    let(:from_gemspec) { [specification.name, specification.homepage, specification.summary] }
+
     it 'names the gem, its version, its homepage and what it is for' do
       expect(plugin.about.to_h).to(eq(about))
     end
 
     it 'describes the gem as its gemspec does' do
-      expect(plugin.about.to_h.values_at(:name, :homepage, :description))
-        .to(eq([specification.name, specification.homepage, specification.summary]))
+      expect(about.values_at(:name, :homepage, :description)).to(eq(from_gemspec))
     end
   end
 
