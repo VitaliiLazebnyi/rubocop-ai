@@ -17,7 +17,7 @@ RSpec.describe(RuboCop::AI, bug: 'BUG-RB-008') do
   let(:verdict) do
     Dir.mktmpdir do |directory|
       File.write("#{directory}/sample.rb", "# Returns the value securely accurately dynamically\n")
-      File.write("#{directory}/.rubocop.yml", "require: rubocop-ai\nAI/AdverbSpam:\n  #{setting}\n")
+      File.write("#{directory}/.rubocop.yml", "plugins: rubocop-ai\nAI/AdverbSpam:\n  #{setting}\n")
       _, stderr, status = Open3.capture3(*rubocop, chdir: directory)
       [stderr, status.exitstatus]
     end

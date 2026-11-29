@@ -29,8 +29,9 @@ YARD_COMMAND = [
   '--'
 ].freeze
 
-# Methods debride cannot see a caller for: RuboCop calls them by name, through `Cop::Base`.
-DEBRIDE_CALLBACKS = %w[on_new_investigation].freeze
+# Methods debride cannot see a caller for: RuboCop calls them by name, through `Cop::Base` and through its plugin
+# loader (`LintRoller::Plugin`).
+DEBRIDE_CALLBACKS = %w[about on_new_investigation rules].freeze
 
 # Every category of Ruby warnings.
 RUBY_WARNINGS = %w[-w -W:deprecated -W:performance].freeze
@@ -39,7 +40,12 @@ RUBY_WARNINGS = %w[-w -W:deprecated -W:performance].freeze
 BUNDLER_ENVIRONMENT = %w[-u BUNDLE_GEMFILE -u BUNDLE_BIN_PATH -u BUNDLER_SETUP -u RUBYLIB].freeze
 
 # The specs that need only the runtime dependencies; the others load the development tools.
-OLDEST_SPECS = %w[spec/rubocop/cop spec/rubocop/ai/inject_spec.rb spec/rubocop/ai_spec.rb].freeze
+OLDEST_SPECS = %w[
+  spec/rubocop/cop
+  spec/rubocop/ai/inject_spec.rb
+  spec/rubocop/ai/plugin_spec.rb
+  spec/rubocop/ai_spec.rb
+].freeze
 
 # Runs the tools whose report, not only their exit status, says whether they found anything.
 module Report

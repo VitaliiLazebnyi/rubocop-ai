@@ -19,7 +19,7 @@ RSpec.describe(RuboCop::AI) do
       'false',
       '--force-default-config',
       '--disable-pending-cops',
-      '--require',
+      '--plugin',
       'rubocop-ai',
       '--only',
       'AI'

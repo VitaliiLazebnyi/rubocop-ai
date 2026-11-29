@@ -10,7 +10,8 @@ This document strictly captures the active architectural and feature requirement
   `AllowedWords`, adverbs of different sentences, and parts of hyphenated words do not make a chain. It must not
   check comments that tools read (magic comments, directives, a shebang), and a setting it cannot use must stop
   RuboCop with an error instead of switching the cop off.
-- **RC-AI-REQ-002**: The extension must operate as a standalone RuboCop plugin (`require: rubocop-ai`).
+- **RC-AI-REQ-002**: The extension must operate as a standalone RuboCop plugin: `plugins: rubocop-ai` on RuboCop
+  1.72 or newer, and `require: rubocop-ai` on older releases.
 - **RC-AI-REQ-003**: The extension should offer auto-correction functionality for the `AI/AdverbSpam` rule, stripping
   out matched adverb chains while attempting to preserve surrounding contexts/meaning where safely achievable. If all
   text is stripped from a comment, the comment should default to a single `#`. The correction must change nothing

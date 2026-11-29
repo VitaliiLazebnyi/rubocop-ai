@@ -21,6 +21,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The extension is a RuboCop plugin: list it under `plugins:` in `.rubocop.yml` on RuboCop 1.72 or newer.
+  `require: rubocop-ai` still loads it; RuboCop 1.72 or newer then prints a notice that asks for `plugins:`.
+  The gem depends on `lint_roller` for this, as RuboCop 1.72 or newer does itself.
 - `AI/AdverbSpam` has two settings: `MinChainLength` (default `3`) and `AllowedWords` (words ending in "ly" that
   never count; the default lists "only", "early", "daily", "weekly", "monthly", "likely" and similar ones). A
   setting that cannot be used (`MinChainLength` must be an Integer from 1 to 1000, `AllowedWords` a list of words)
