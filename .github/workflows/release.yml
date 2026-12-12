@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -42,7 +42,7 @@ jobs:
       # while setup-ruby installs Bundler, so it runs without them.
       - env:
           RUBYOPT: ""
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler: Gemfile.lock
           bundler-cache: false
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           allowed-endpoints: >-
             api.github.com:443
@@ -131,7 +131,7 @@ jobs:
           persist-credentials: false
       # No dependency cache in the release pipeline: a poisoned cache must never reach a published gem. RubyGems
       # and Bundler are the same, fixed ones as in the publishing job (see there).
-      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler: Gemfile.lock
           bundler-cache: false
@@ -153,7 +153,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443
@@ -182,7 +182,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Harden the runner (egress allowed only to the endpoints below)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           allowed-endpoints: >-
             *.actions.githubusercontent.com:443

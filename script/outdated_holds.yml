@@ -9,12 +9,12 @@ gems:
     blocked_by:
       - "rspec-expectations 3.13.6: diff-lcs >= 1.2.0, < 2.0"
       - "rspec-mocks 3.13.9: diff-lcs >= 1.2.0, < 2.0"
-    newest: 2.0.0
+    newest: 2.1.0
   prism:
     blocked_by:
       - "debride 1.15.2: prism ~> 1.7"
       - "rbi 0.5.0 (required by tapioca 0.20.0): prism ~> 1.0"
-    newest: 2.1.0
+    newest: 2.3.0
 
 # Jobs that run on a Ruby other than the newest one (.ruby-version). Every other Ruby that CI names is the newest
 # patch release of a supported minor version (the test matrix covers each of them).
